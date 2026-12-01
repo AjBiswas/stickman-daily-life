@@ -1,0 +1,1998 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ek Aadmi Ki Subah</title>
+<style>
+  html { scroll-snap-type: y mandatory; background: #000; }
+  body { margin: 0; background: #000; color: #fff; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; z-index: 0; cursor: pointer; }
+  section { height: 100vh; scroll-snap-align: start; position: relative; z-index: 1; pointer-events: none; }
+  #cap { position: fixed; left: 6vw; top: 9vh; z-index: 2; pointer-events: none; }
+  #cap .time { font-size: clamp(14px, 1.6vw, 22px); letter-spacing: .25em; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; white-space: pre; }
+  #cap .title { font-size: clamp(26px, 3.6vw, 54px); font-weight: 300; margin-top: .3em; }
+  #cap.show { animation: in .9s ease both; }
+  @keyframes in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  #dots { position: fixed; right: 3vw; top: 50%; transform: translateY(-50%); z-index: 3; display: flex; flex-direction: column; gap: 14px; }
+  #dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: transparent; padding: 0; cursor: pointer; }
+  #dots button.on { background: #fff; }
+  #hint { position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13px; letter-spacing: .3em; color: rgba(255,255,255,.45); pointer-events: none; transition: opacity .5s; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cap"><div class="time"></div><div class="title"></div></div>
+<nav id="dots"></nav>
+<div id="hint">SCROLL ↓</div>
+
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const PI = Math.PI;
+let W, H, U, TU, F, cx;
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  W = innerWidth; H = innerHeight;
+  canvas.width = W * d; canvas.height = H * d;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  TU = Math.min(H * 0.12, W * 0.075); // text unit (unscaled)
+  U = TU * 0.58;                         // figure + props scale (option C)
+  F = H * 0.76;
+  cx = W / 2;
+}
+addEventListener('resize', resize);
+resize();
+
+/* ---------- helpers ---------- */
+const cl = v => Math.max(0, Math.min(1, v));
+const ease = e => e * e * (3 - 2 * e);
+function L(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+function propStyle(a = 0.55) {
+  ctx.strokeStyle = `rgba(255,255,255,${a})`;
+  ctx.lineWidth = Math.max(1, U * 0.022);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.shadowColor = 'rgba(255,255,255,0.35)'; ctx.shadowBlur = 6;
+}
+function txt(s, x, y, size, alpha = 1, align = 'center', color = '255,255,255') {
+  ctx.save();
+  ctx.font = `300 ${size}px system-ui, "Segoe UI", sans-serif`;
+  ctx.textAlign = align; ctx.textBaseline = 'middle';
+  ctx.fillStyle = `rgba(${color},${alpha})`;
+  ctx.fillText(s, x, y);
+  ctx.restore();
+}
+function normNear(a, ref) { while (a - ref > PI) a -= 2 * PI; while (ref - a > PI) a += 2 * PI; return a; }
+
+// Angles: 0 = straight down, PI/2 = forward (+x), PI = up.
+const A1 = 0.40, A2 = 0.38; // upper arm, forearm (in U)
+function shoulderOf(x, y, t) { return [x + Math.sin(t) * 0.69 * U, y - Math.cos(t) * 0.69 * U]; }
+// two-bone IK for an arm, returns {ua, la}
+function reach(sh, tx, ty, ref = PI / 2) {
+  const a1 = A1 * U, a2 = A2 * U;
+  let dx = tx - sh[0], dy = ty - sh[1];
+  let d = Math.min(Math.hypot(dx, dy), a1 + a2 - 0.01);
+  const a = Math.atan2(dx, dy);
+  const b = Math.acos(Math.max(-1, Math.min(1, (a1 * a1 + d * d - a2 * a2) / (2 * a1 * d))));
+  const ua = normNear(a - b, ref);
+  const ex = sh[0] + Math.sin(ua) * a1, ey = sh[1] + Math.cos(ua) * a1;
+  const la = normNear(Math.atan2(tx - ex, ty - ey), ua);
+  return { ua, la };
+}
+
+const BASE = { x: 0, y: 0, t: 0.04, h: 0, ua1: 0.08, la1: 0.15, ua2: -0.05, la2: 0.05, th1: 0, sh1: 0, th2: 0, sh2: 0, g: 0, w: 0, fa: 0, f: 1, pn: 0, pf: 0, sht: 0, tw: 0, sho: 0, sho2: 0, bag: 0, hel: 0, gl: 0 };
+const P = o => ({ ...BASE, ...o });
+
+// keys: [[time, pose, 'l'?], ...]  ('l' = linear segment ending at that key)
+function anim(keys, t) {
+  if (t <= keys[0][0]) return { ...keys[0][1] };
+  for (let i = 0; i < keys.length - 1; i++) {
+    const [t0, a] = keys[i], [t1, b, mode] = keys[i + 1];
+    if (t < t1) {
+      let e = (t - t0) / (t1 - t0);
+      if (mode !== 'l') e = ease(e);
+      const o = {};
+      for (const k in a) o[k] = a[k] + (b[k] - a[k]) * e;
+      return o;
+    }
+  }
+  return { ...keys[keys.length - 1][1] };
+}
+
+/* ---------- stick figure ---------- */
+// outfit fields (0..1): pn/pf pant near/far leg, sht shirt, tw towel, sho shoes, bag backpack, hel helmet
+// f = facing (1 right, -1 left; passing through 0 looks like turning around)
+function figure(p, now) {
+  const dir = p.f < 0 ? -1 : 1;
+  // walking overlay
+  if (p.w > 0) {
+    const ph = dir * p.x / (0.9 * U) * PI, s = Math.sin(ph), c = Math.cos(ph);
+    p.th1 += p.w * 0.42 * s; p.th2 -= p.w * 0.42 * s;
+    p.sh1 = p.th1 - p.w * 0.8 * Math.max(0, c);
+    p.sh2 = p.th2 - p.w * 0.8 * Math.max(0, -c);
+    const sw = p.w * (1 - p.fa); // fa = 1 keeps the near arm still (holding something)
+    p.ua1 -= sw * 0.35 * s; p.la1 -= sw * 0.25 * s;
+    p.ua2 += p.w * 0.35 * s; p.la2 += p.w * 0.25 * s;
+  }
+  // keep feet on floor
+  let y = p.y;
+  const footRel = (th, sh) => (Math.cos(th) * 0.52 + Math.cos(sh) * 0.5) * U;
+  if (p.g > 0) {
+    const tgt = F - p.gl * U - Math.max(footRel(p.th1, p.sh1), footRel(p.th2, p.sh2)); // gl = raised ground (U)
+    y += (tgt - y) * p.g;
+  }
+  // subtle breathing
+  const br = Math.sin(now * 2.2) * 0.012;
+  const hx = p.x, hy = y, t = p.t + br * 0.5;
+  const nx = hx + Math.sin(t) * 0.78 * U, ny = hy - Math.cos(t) * 0.78 * U;
+  const [sx, sy] = [hx + Math.sin(t) * 0.69 * U, hy - Math.cos(t) * 0.69 * U];
+  const ha = t + p.h, hr = 0.14 * U;
+  const hcx = nx + Math.sin(ha) * hr * 1.25, hcy = ny - Math.cos(ha) * hr * 1.25;
+  const fl = Math.max(0.04, Math.abs(p.f));
+
+  const legPts = (th, sh) => {
+    const kx = hx + Math.sin(th) * 0.52 * U, ky = hy + Math.cos(th) * 0.52 * U;
+    const fx = kx + Math.sin(sh) * 0.5 * U, fy = ky + Math.cos(sh) * 0.5 * U;
+    return { kx, ky, fx, fy, fa: sh + PI / 2 };
+  };
+  const outfit = (fn) => { ctx.save(); ctx.shadowBlur = 0; fn(); ctx.restore(); };
+  const leg = (th, sh, pant, dim, shoe) => {
+    const q = legPts(th, sh);
+    if (pant > 0) outfit(() => {
+      ctx.strokeStyle = `rgba(55,65,95,${pant * dim})`; ctx.lineWidth = U * 0.12;
+      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(q.kx, q.ky); ctx.lineTo(q.fx, q.fy); ctx.stroke();
+    });
+    L(hx, hy, q.kx, q.ky); L(q.kx, q.ky, q.fx, q.fy);
+    const tx = q.fx + Math.sin(q.fa) * 0.12 * U, ty = q.fy + Math.cos(q.fa) * 0.12 * U;
+    L(q.fx, q.fy, tx, ty);
+    if (shoe > 0) outfit(() => {
+      ctx.save(); ctx.translate((q.fx + tx) / 2, (q.fy + ty) / 2 - 0.01 * U); ctx.rotate(PI / 2 - q.fa);
+      ctx.fillStyle = `rgba(70,45,30,${shoe * dim})`; ctx.strokeStyle = `rgba(255,255,255,${0.6 * shoe * dim})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(0, 0, 0.09 * U, 0.04 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+  };
+  const arm = (ua, la, dim) => {
+    const ex = sx + Math.sin(ua) * A1 * U, ey = sy + Math.cos(ua) * A1 * U;
+    const wx = ex + Math.sin(la) * A2 * U, wy = ey + Math.cos(la) * A2 * U;
+    if (p.sht > 0) outfit(() => {
+      ctx.strokeStyle = `rgba(140,175,215,${p.sht * dim})`; ctx.lineWidth = U * 0.09;
+      L(sx, sy, ex, ey);
+    });
+    L(sx, sy, ex, ey); L(ex, ey, wx, wy);
+    return [wx, wy];
+  };
+
+  ctx.save();
+  if (p.f !== 1) { ctx.translate(hx, 0); ctx.scale(Math.sign(p.f || 1) * fl, 1); ctx.translate(-hx, 0); }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.lineWidth = Math.max(1, U * 0.022);
+  ctx.shadowColor = 'rgba(255,255,255,0.7)'; ctx.shadowBlur = 12;
+  // backpack sits behind the body
+  if (p.bag > 0) outfit(() => {
+    ctx.save(); ctx.translate(sx, sy); ctx.rotate(t);
+    ctx.fillStyle = `rgba(45,45,52,${p.bag})`; ctx.strokeStyle = `rgba(255,255,255,${0.7 * p.bag})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.roundRect(-0.3 * U, -0.02 * U, 0.22 * U, 0.5 * U, 0.06 * U); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  });
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  const hand2 = arm(p.ua2, p.la2, 0.6);
+  leg(p.th2, p.sh2, p.pf, 0.6, p.sho2);
+  ctx.strokeStyle = '#fff';
+  if (p.sht > 0) outfit(() => {
+    const n = [Math.cos(t), Math.sin(t)];
+    ctx.fillStyle = `rgba(140,175,215,${p.sht * 0.95})`;
+    ctx.beginPath();
+    ctx.moveTo(nx - n[0] * 0.1 * U, ny - n[1] * 0.1 * U); ctx.lineTo(nx + n[0] * 0.1 * U, ny + n[1] * 0.1 * U);
+    ctx.lineTo(hx + n[0] * 0.09 * U, hy + n[1] * 0.09 * U); ctx.lineTo(hx - n[0] * 0.09 * U, hy - n[1] * 0.09 * U);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = `rgba(255,255,255,${0.8 * p.sht})`; ctx.lineWidth = 1;
+    L(nx + n[0] * 0.06 * U, ny + n[1] * 0.06 * U, nx + Math.sin(t) * -0.1 * U, ny + Math.cos(t) * 0.1 * U);
+  });
+  L(hx, hy, nx, ny);
+  ctx.beginPath(); ctx.arc(hcx, hcy, hr, 0, PI * 2); ctx.stroke();
+  if (p.hel > 0) outfit(() => {
+    ctx.save(); ctx.translate(hcx, hcy); ctx.rotate(ha);
+    ctx.fillStyle = `rgba(190,55,45,${p.hel})`; ctx.strokeStyle = `rgba(255,255,255,${0.8 * p.hel})`; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(0, 0.02 * U, hr * 1.3, PI * 1.02, PI * 2.12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = `rgba(160,200,230,${0.9 * p.hel})`; ctx.lineWidth = 2;
+    L(hr * 0.5, 0, hr * 1.25, 0.03 * U);
+    ctx.restore();
+  });
+  if (p.tw > 0) outfit(() => {
+    ctx.strokeStyle = `rgba(120,210,200,${p.tw})`; ctx.lineWidth = U * 0.06;
+    L(nx + 0.04 * U, ny + 0.02 * U, nx + 0.08 * U, ny + 0.38 * U);
+    L(nx - 0.04 * U, ny + 0.02 * U, nx - 0.08 * U, ny + 0.33 * U);
+  });
+  if (p.bag > 0) outfit(() => {
+    ctx.strokeStyle = `rgba(30,30,35,${p.bag})`; ctx.lineWidth = U * 0.035;
+    L(sx - 0.02 * U, sy - 0.02 * U, sx + 0.05 * U, sy + 0.38 * U);
+  });
+  leg(p.th1, p.sh1, p.pn, 1, p.sho);
+  const hand1 = arm(p.ua1, p.la1, 1);
+  ctx.restore();
+  const mx = (pt) => [hx + (pt[0] - hx) * (p.f === 1 ? 1 : Math.sign(p.f || 1) * fl), pt[1]];
+  return { hand1: mx(hand1), hand2: mx(hand2), head: mx([hcx, hcy]), hip: [hx, hy] };
+}
+
+/* ---------- props ---------- */
+function floor() {
+  ctx.save();
+  const g = ctx.createLinearGradient(0, 0, W, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.strokeStyle = g; ctx.lineWidth = 1.5;
+  L(0, F, W, F);
+  ctx.restore();
+}
+function glow(x, y, r, color, a) {
+  if (a <= 0) return;
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(${color},${a})`); g.addColorStop(1, `rgba(${color},0)`);
+  ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  ctx.restore();
+}
+// Daytime ambient: soft light only in the middle, fading naturally to black at the edges
+function roomLight() {
+  ctx.save();
+  const cy = F - 1.0 * U, R = Math.min(W * 0.42, H * 0.9);
+  ctx.translate(cx, cy); ctx.scale(1, 0.62);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R);
+  g.addColorStop(0, 'rgba(255,200,130,0.13)');
+  g.addColorStop(0.45, 'rgba(255,200,130,0.07)');
+  g.addColorStop(0.8, 'rgba(255,200,130,0.02)');
+  g.addColorStop(1, 'rgba(255,200,130,0)');
+  ctx.fillStyle = g; ctx.fillRect(-R, -R, R * 2, R * 2);
+  ctx.restore();
+}
+// Open window with daytime sky; beam = -1 light falls to the left, +1 to the right
+function windowView(x0, y0, w, h, now, beam = -1) {
+  ctx.save();
+  const d = beam * 1.4 * U;
+  const lg = ctx.createLinearGradient(0, y0, 0, F);
+  lg.addColorStop(0, 'rgba(255,190,90,0.22)'); lg.addColorStop(1, 'rgba(255,170,70,0.10)');
+  ctx.fillStyle = lg;
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + w, y0);
+  ctx.lineTo(x0 + w + d, F); ctx.lineTo(x0 + d, F); ctx.closePath(); ctx.fill();
+  glow(x0 + w / 2, y0 + h / 2, Math.max(w, h) * 1.1, '255,190,100', 0.12);
+  ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip();
+  const sky = ctx.createLinearGradient(0, y0, 0, y0 + h);
+  sky.addColorStop(0, 'rgba(120,180,235,0.65)'); sky.addColorStop(1, 'rgba(255,215,150,0.55)');
+  ctx.fillStyle = sky; ctx.fillRect(x0, y0, w, h);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  const clx = x0 + ((now * U * 0.06) % (w + U)) - 0.4 * U;
+  ctx.beginPath(); ctx.ellipse(clx, y0 + h * 0.35, 0.3 * U, 0.1 * U, 0, 0, PI * 2); ctx.fill();
+  ctx.restore();
+  ctx.save(); propStyle(0.6);
+  ctx.strokeRect(x0, y0, w, h);
+  L(x0 + w / 2, y0, x0 + w / 2, y0 + h);
+  L(x0 - 0.08 * U, y0 + h + 0.04 * U, x0 + w + 0.08 * U, y0 + h + 0.04 * U);
+  ctx.restore();
+}
+function steam(x, y, now, a = 0.4) {
+  ctx.save(); propStyle(a); ctx.lineWidth = Math.max(1, U * 0.018);
+  for (let i = 0; i < 3; i++) {
+    ctx.beginPath();
+    for (let s = 0; s <= 1.001; s += 0.08) {
+      const px = x + (i - 1) * 0.05 * U + Math.sin(s * 7 - now * 3 + i * 2) * 0.035 * U;
+      const py = y - 0.04 * U - s * 0.42 * U;
+      s === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+    }
+    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(now * 1.5 + i);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+function mug(x, y, fill, tilt = 0) {
+  const w = 0.2 * U, h = 0.22 * U;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  if (fill > 0) { ctx.fillStyle = 'rgba(192,128,80,0.9)'; const fh = h * 0.85 * fill; ctx.fillRect(-w / 2, h / 2 - fh, w, fh); }
+  propStyle(0.9);
+  ctx.strokeRect(-w / 2, -h / 2, w, h);
+  ctx.beginPath(); ctx.arc(-w / 2, 0, h * 0.24, PI / 2, PI * 1.5); ctx.stroke();
+  ctx.restore();
+}
+
+// bedroom layout shared by scene 1 and 2
+function bedroom() {
+  const bx = cx - 1.6 * U, bw = 2.5 * U, my = F - 0.5 * U;
+  ctx.save(); propStyle();
+  ctx.strokeRect(bx, my, bw, 0.16 * U);
+  L(bx + 0.06 * U, my + 0.16 * U, bx + 0.06 * U, F);
+  L(bx + bw - 0.06 * U, my + 0.16 * U, bx + bw - 0.06 * U, F);
+  ctx.lineWidth *= 1.6; L(bx, F, bx, my - 0.42 * U); ctx.lineWidth /= 1.6;
+  ctx.beginPath(); ctx.ellipse(bx + 0.24 * U, my - 0.07 * U, 0.2 * U, 0.07 * U, 0, 0, PI * 2); ctx.stroke();
+  // side table
+  L(bx - 0.62 * U, my - 0.05 * U, bx - 0.08 * U, my - 0.05 * U);
+  L(bx - 0.55 * U, my - 0.05 * U, bx - 0.55 * U, F);
+  L(bx - 0.15 * U, my - 0.05 * U, bx - 0.15 * U, F);
+  ctx.restore();
+  // 8 AM: window open, curtains pulled to the sides, daylight on the bed
+  const wx0 = bx + 0.9 * U, wx1 = bx + 2.0 * U, wy0 = F - 2.5 * U, wy1 = F - 1.5 * U;
+  windowView(wx0, wy0, wx1 - wx0, wy1 - wy0, performance.now() / 1000, 1);
+  ctx.save(); propStyle(0.55);
+  L(wx0 - 0.3 * U, wy0 - 0.08 * U, wx1 + 0.3 * U, wy0 - 0.08 * U);
+  propStyle(0.4);
+  for (let i = 0; i < 3; i++) {
+    const xl = wx0 - 0.27 * U + i * 0.08 * U, xr = wx1 + 0.27 * U - i * 0.08 * U;
+    L(xl, wy0 - 0.08 * U, xl + Math.sin(i + 1) * 0.03 * U, wy1 + 0.3 * U);
+    L(xr, wy0 - 0.08 * U, xr - Math.sin(i + 1) * 0.03 * U, wy1 + 0.3 * U);
+  }
+  ctx.restore();
+  return { bx, bw, my, clock: [bx - 0.34 * U, my - 0.18 * U] };
+}
+function clock(x, y, ringing, now) {
+  const r = 0.13 * U, ox = ringing ? Math.sin(now * 70) * U * 0.025 : 0;
+  ctx.save(); propStyle(0.85); ctx.translate(x + ox, y);
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(-r * 0.7, -r * 0.85, r * 0.35, PI, 0); ctx.stroke();
+  ctx.beginPath(); ctx.arc(r * 0.7, -r * 0.85, r * 0.35, PI, 0); ctx.stroke();
+  const mA = (storySec / 3600) * 2 * PI, hA = (storySec / 43200) * 2 * PI; // hands follow the story clock
+  L(0, 0, Math.sin(mA) * r * 0.7, -Math.cos(mA) * r * 0.7);
+  L(0, 0, Math.sin(hA) * r * 0.45, -Math.cos(hA) * r * 0.45);
+  L(-r * 0.6, r * 0.8, -r * 0.8, r * 1.0); L(r * 0.6, r * 0.8, r * 0.8, r * 1.0);
+  if (ringing) {
+    for (let k = 1; k <= 2; k++) {
+      ctx.beginPath(); ctx.arc(0, 0, r * (1.4 + k * 0.45), -PI * 0.85, -PI * 0.6); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, 0, r * (1.4 + k * 0.45), -PI * 0.4, -PI * 0.15); ctx.stroke();
+    }
+  }
+  ctx.restore();
+  if (ringing) txt('TRING TRING!', x, y - 0.6 * U, TU * 0.16, 0.9);
+}
+
+/* ---------- scenes ---------- */
+// story clock: [animation second, story time]; linear between keys, so
+// long real-life stretches (scrolling, brewing, sipping) run fast, actions run slow
+const T = (h, m, s = 0) => h * 3600 + m * 60 + s;
+const scenes = [
+  { title: 'Neend se uthna', draw: sceneWake,
+    clock: [[0, T(7, 59, 52)], [1.8, T(8, 0)], [2.9, T(8, 0, 20)], [4.4, T(8, 1, 30)], [7.1, T(8, 4, 30)], [9, T(8, 5)]] },
+  { title: 'Sabse pehle… phone check', draw: scenePhone,
+    clock: [[0, T(8, 5)], [2.3, T(8, 5, 20)], [6.6, T(8, 16, 30)], [8.2, T(8, 17, 30)], [16, T(8, 20)]] },
+  { title: 'Coffee banana', draw: sceneCoffee,
+    clock: [[0, T(8, 20)], [2.2, T(8, 20, 15)], [3.6, T(8, 20, 40)], [5.9, T(8, 23, 30)], [7.5, T(8, 24, 30)], [9, T(8, 25)]] },
+  { title: 'Balcony ke paas, pehli sip', draw: sceneSip,
+    clock: [[0, T(8, 25)], [4.2, T(8, 25, 40)], [15, T(8, 37)], [16.9, T(8, 38)], [18.9, T(8, 38, 40)], [28, T(8, 40)]] },
+  { title: 'Laptop on, din shuru', draw: sceneLaptop,
+    clock: [[0, T(8, 40)], [5.2, T(8, 41)], [13, T(8, 58)], [14.2, T(8, 58, 30)], [22, T(9, 0)]] },
+  { title: 'Bathroom, fresh hona', draw: sceneBath,
+    clock: [[0, T(9, 0)], [2.6, T(9, 0, 20)], [3.2, T(9, 0, 40)], [6.4, T(9, 3)], [9.0, T(9, 5)], [10.4, T(9, 6)], [11.0, T(9, 6, 30)], [15.4, T(9, 17)], [16.4, T(9, 18)], [25.4, T(9, 20)]] },
+  { title: 'Geela towel balcony pe', draw: sceneBalcony,
+    clock: [[0, T(9, 20)], [2.2, T(9, 20, 10)], [4.4, T(9, 20, 30)], [5.8, T(9, 21)], [8.8, T(9, 21, 30)], [10.2, T(9, 21, 45)], [19, T(9, 22)]] },
+  { title: 'Shirt-pant iron', draw: sceneIron,
+    clock: [[0, T(9, 22)], [2.8, T(9, 22, 20)], [3.4, T(9, 22, 40)], [7.4, T(9, 25)], [9.9, T(9, 26)], [13.8, T(9, 29, 30)], [14.8, T(9, 30)]] },
+  { title: 'Office ke liye ready', draw: sceneWear,
+    clock: [[0, T(9, 30)], [4.9, T(9, 32)], [8.4, T(9, 34)], [9.6, T(9, 34, 30)], [18.6, T(9, 35)]] },
+  { title: 'Nashta: bread omelette', draw: sceneOmelette,
+    clock: [[0, T(9, 35)], [2.5, T(9, 35, 15)], [4.4, T(9, 36)], [5.6, T(9, 38)], [8.8, T(9, 41)], [10.4, T(9, 43)], [11.9, T(9, 43, 30)], [14.9, T(9, 48)], [16.4, T(9, 48, 30)], [25.4, T(9, 50)]] },
+  { title: 'Laptop bag pack', draw: scenePack,
+    clock: [[0, T(9, 50)], [3.0, T(9, 50, 30)], [4.3, T(9, 51)], [5.7, T(9, 51, 40)], [8.0, T(9, 52, 30)], [8.8, T(9, 53)], [10.2, T(9, 54)], [19.2, T(9, 55)]] },
+  { title: 'Shoes pehne, ghar lock', draw: sceneDoor,
+    clock: [[0, T(9, 55)], [2.6, T(9, 55, 15)], [5.9, T(9, 57)], [8.9, T(9, 58)], [11.2, T(9, 58, 40)], [14.0, T(9, 59, 20)], [24, T(10, 0)]] },
+  { title: 'Parking se cruiser nikali, office chalo', draw: sceneBike,
+    clock: [[0, T(10, 0)], [3.4, T(10, 0, 50)], [4.8, T(10, 1, 10)], [6.4, T(10, 1, 50)], [7.6, T(10, 2)], [8.4, T(10, 2, 10)], [25, T(10, 3)]] },
+  { title: 'Office ki taraf ride', draw: sceneCommute,
+    clock: [[0, T(10, 3)], [4, T(10, 5)], [5, T(10, 6)], [8, T(10, 9)], [9, T(10, 10)], [14, T(10, 17)], [15, T(10, 18)], [20, T(10, 20)]] },
+  { title: 'Office parking', draw: sceneOfficeParking,
+    clock: [[0, T(10, 20)], [2.4, T(10, 20, 20)], [6, T(10, 21)], [9.6, T(10, 21, 40)], [18.6, T(10, 22)]] },
+  { title: 'Office gate, ID card se entry', draw: sceneOfficeGate,
+    clock: [[0, T(10, 22)], [2.8, T(10, 22, 30)], [4.4, T(10, 23)], [13.4, T(10, 24)]] },
+  { title: 'Lift se 7th floor', draw: sceneLift,
+    clock: [[0, T(10, 24)], [2.4, T(10, 24, 15)], [4, T(10, 24, 40)], [6.3, T(10, 25)], [9, T(10, 26)], [10.6, T(10, 26, 20)], [19.6, T(10, 27)]] },
+  { title: 'Apni seat, 10:30 meeting join', draw: sceneDesk,
+    clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 20)], [7.6, T(10, 29, 10)], [9.6, T(10, 30)], [60, T(10, 31)]] },
+];
+function storyTime(i, t) {
+  const k = scenes[i].clock;
+  if (t <= k[0][0]) return k[0][1];
+  for (let j = 0; j < k.length - 1; j++) {
+    if (t < k[j + 1][0]) return k[j][1] + (k[j + 1][1] - k[j][1]) * (t - k[j][0]) / (k[j + 1][0] - k[j][0]);
+  }
+  return k[k.length - 1][1];
+}
+function fmtTime(sec) {
+  sec = Math.floor(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s = sec % 60;
+  const hh = ((h + 11) % 12) + 1;
+  return `${hh}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+let storySec = T(8, 0);
+
+function sceneWake(t, now) {
+  const { bx, bw, my, clock: ck } = bedroom();
+  clock(ck[0], ck[1], t > 1.8 && t < 2.9, now);
+
+  const lieX = bx + 1.15 * U;
+  const lie = P({ x: lieX, y: my - 0.06 * U, t: -PI / 2, ua1: PI / 2, la1: PI / 2, ua2: PI / 2, la2: PI / 2, th1: PI / 2, sh1: PI / 2, th2: PI / 2, sh2: PI / 2 });
+  const r = reach(shoulderOf(lieX, my - 0.06 * U, -PI / 2), ck[0] + 0.12 * U, ck[1], 4.5);
+  const hit = { ...lie, ua1: r.ua, la1: r.la };
+  const sit = P({ x: lieX, y: my - 0.03 * U, t: 0, ua1: 0.35, la1: 0.9, ua2: 0.3, la2: 0.85, th1: PI / 2, sh1: PI / 2, th2: PI / 2, sh2: PI / 2 });
+  const stretch = { ...sit, ua1: PI - 0.2, la1: PI - 0.1, ua2: PI - 0.05, la2: PI + 0.05, h: -0.3 };
+  const edge = P({ x: bx + bw - 0.45 * U, y: my - 0.03 * U, t: 0.05, ua1: 0.35, la1: 0.9, ua2: 0.3, la2: 0.85, th1: PI / 2, sh1: 0.05, th2: PI / 2 - 0.1, sh2: -0.05 });
+
+  const p = anim([[0, lie], [1.9, lie], [2.5, hit], [2.9, hit], [3.4, lie], [4.4, sit], [5.0, stretch], [5.6, stretch], [6.1, sit], [7.1, edge]], t);
+  figure(p, now);
+
+  // blanket
+  const ba = 1 - cl((t - 3.5) / 0.7);
+  if (ba > 0) {
+    ctx.save(); propStyle(0.6 * ba);
+    ctx.beginPath();
+    ctx.moveTo(bx + 0.7 * U, my + 0.01 * U);
+    ctx.quadraticCurveTo(bx + 1.0 * U, my - 0.3 * U, bx + 1.5 * U, my - 0.2 * U);
+    ctx.lineTo(bx + bw - 0.1 * U, my - 0.17 * U);
+    ctx.quadraticCurveTo(bx + bw + 0.06 * U, my - 0.12 * U, bx + bw + 0.04 * U, my + 0.2 * U);
+    ctx.lineTo(bx + 0.7 * U, my + 0.2 * U); ctx.closePath();
+    ctx.fillStyle = `rgba(0,0,0,${ba})`; ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // zzz
+  const za = t < 1.8 ? 1 : Math.max(0, 1 - (t - 1.8) * 3);
+  for (let i = 0; i < 3; i++) {
+    const ph = (now * 0.5 + i / 3) % 1;
+    txt('z', bx + 0.35 * U + ph * 0.6 * U, my - 0.35 * U - ph * 0.8 * U, TU * (0.12 + ph * 0.14), za * Math.sin(PI * ph) * 0.8);
+  }
+  if (t > 5.0 && t < 6.2) txt('aaahh…', p.x + 0.4 * U, my - 1.6 * U, TU * 0.15, Math.sin(PI * cl((t - 5.0) / 1.2)) * 0.8);
+}
+
+function scenePhone(t, now) {
+  const { bx, bw, my, clock: ck } = bedroom();
+  clock(ck[0], ck[1], false, now);
+  const hx = bx + bw - 0.45 * U, hy = my - 0.03 * U;
+  const phoneBed = [bx + bw - 1.1 * U, my - 0.03 * U];
+  const seat = P({ x: hx, y: hy, t: 0.05, ua1: 0.35, la1: 0.9, ua2: 0.3, la2: 0.85, th1: PI / 2, sh1: 0.05, th2: PI / 2 - 0.1, sh2: -0.05 });
+  const r = reach(shoulderOf(hx, hy, -0.3), phoneBed[0], phoneBed[1], 0);
+  const grab = { ...seat, t: -0.3, ua1: r.ua, la1: r.la, h: 0.3 };
+  const hold = { ...seat, t: 0.12, ua1: 0.35, la1: 2.45, ua2: 0.42, la2: 2.3, h: 0.55 };
+  const standS = P({ x: hx + 0.55 * U, y: F - 1.02 * U, g: 1 });
+  const p = anim([[0, seat], [0.7, seat], [1.3, grab], [1.5, grab], [2.3, hold], [6.6, hold],
+    [7.4, { ...seat, ua1: 0.15, la1: 0.25 }], // phone into pocket
+    [8.2, standS], [8.6, standS],
+    [9.2, { ...standS, x: standS.x + 0.6 * U, w: 1 }, 'l'],
+    [16, { ...standS, x: standS.x + 12 * U, w: 1 }, 'l']], t); // walks out to the right
+  if (t > 2.4 && t < 6.6) p.la1 += 0.06 * Math.sin(now * 9);
+  const ga = cl((t - 1.8) / 0.6) * (1 - cl((t - 6.6) / 0.6));
+  // glow drawn behind figure, position from previous frame estimate
+  const f = figure(p, now);
+  let ph;
+  if (t < 1.4) {
+    ph = phoneBed;
+    ctx.save(); propStyle(0.9); ctx.strokeRect(ph[0] - 0.09 * U, ph[1] - 0.025 * U, 0.18 * U, 0.03 * U); ctx.restore();
+  } else if (t < 7.4) {
+    ph = [f.hand1[0] + 0.03 * U, f.hand1[1] - 0.08 * U];
+    ctx.save(); ctx.translate(ph[0], ph[1]); ctx.rotate(-0.4);
+    ctx.fillStyle = ga > 0 ? `rgba(170,200,225,${0.25 + 0.35 * ga})` : '#000';
+    ctx.shadowColor = 'rgba(140,200,255,0.5)'; ctx.shadowBlur = 3 * ga;
+    ctx.fillRect(-0.05 * U, -0.09 * U, 0.1 * U, 0.18 * U);
+    propStyle(0.9); ctx.shadowBlur = 0; ctx.strokeRect(-0.05 * U, -0.09 * U, 0.1 * U, 0.18 * U);
+    ctx.restore();
+    glow(ph[0], ph[1] - 0.1 * U, 0.5 * U, '150,195,235', 0.04 * ga);
+  }
+  // notifications
+  const notes = ['💬  23 new messages', '❤  41 likes on your post', '✉  Boss: Meeting at 10:30', '🔋  Battery 18%'];
+  notes.forEach((n, i) => {
+    const t0 = 2.8 + i * 0.9;
+    if (t < t0 || t > 7.2 || !ph) return;
+    const k = cl((t - t0) / 0.4);
+    const bxn = ph[0] + 0.45 * U, byn = ph[1] - 0.3 * U - (notes.length - 1 - i) * 0 - i * 0.42 * TU - (1 - k) * 0.15 * TU;
+    ctx.save();
+    ctx.globalAlpha = k * (1 - cl((t - 6.6) / 0.5));
+    ctx.font = `${Math.round(TU * 0.13)}px system-ui, "Segoe UI", sans-serif`;
+    const w = ctx.measureText(n).width + TU * 0.3, h = TU * 0.3;
+    ctx.fillStyle = 'rgba(15,25,40,0.9)'; ctx.strokeStyle = 'rgba(140,200,255,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(bxn, byn - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(n, bxn + TU * 0.15, byn + 1);
+    ctx.restore();
+  });
+}
+
+function sceneCoffee(t, now) {
+  const top = F - 0.95 * U;
+  windowView(cx + 0.5 * U, F - 2.65 * U, 1.05 * U, 0.85 * U, now, -1); // open kitchen window
+  // kitchen
+  ctx.save(); propStyle();
+  ctx.strokeRect(cx + 0.6 * U, top, 2.5 * U, 0.07 * U);
+  ctx.strokeRect(cx + 0.68 * U, top + 0.07 * U, 2.34 * U, F - top - 0.07 * U);
+  L(cx + 1.85 * U, top + 0.07 * U, cx + 1.85 * U, F);
+  L(cx + 1.7 * U, top + 0.45 * U, cx + 1.7 * U, top + 0.6 * U);
+  L(cx + 2.0 * U, top + 0.45 * U, cx + 2.0 * U, top + 0.6 * U);
+  // wall shelf with jars (not a box, so it can't read as a second window)
+  const shY = F - 2.0 * U;
+  L(cx + 1.75 * U, shY, cx + 2.9 * U, shY);
+  L(cx + 1.9 * U, shY, cx + 1.9 * U, shY + 0.12 * U); L(cx + 2.75 * U, shY, cx + 2.75 * U, shY + 0.12 * U);
+  [[1.95, 0.16, 0.3], [2.25, 0.14, 0.22], [2.5, 0.18, 0.34]].forEach(([x, w, h]) => {
+    ctx.beginPath(); ctx.roundRect(cx + x * U, shY - h * U, w * U, h * U, 0.03 * U); ctx.stroke();
+    L(cx + (x + 0.02) * U, shY - (h + 0.04) * U, cx + (x + w - 0.02) * U, shY - (h + 0.04) * U);
+  });
+  // coffee machine
+  ctx.strokeRect(cx + 0.95 * U, top - 0.75 * U, 0.5 * U, 0.75 * U);
+  L(cx + 0.95 * U, top - 0.55 * U, cx + 0.72 * U, top - 0.55 * U);
+  L(cx + 0.8 * U, top - 0.55 * U, cx + 0.8 * U, top - 0.48 * U);
+  ctx.restore();
+  const on = t > 3.2 && t < 6.0;
+  const btn = [cx + 1.2 * U, top - 0.62 * U];
+  ctx.save();
+  ctx.fillStyle = on ? 'rgba(255,90,70,1)' : 'rgba(255,255,255,0.4)';
+  ctx.shadowColor = 'rgba(255,90,70,0.9)'; ctx.shadowBlur = on ? 14 : 0;
+  ctx.beginPath(); ctx.arc(btn[0], btn[1], 0.04 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+
+  const fill = cl((t - 3.6) / 2.2);
+  const mugAt = [cx + 0.8 * U, top - 0.11 * U];
+  if (t > 3.6 && t < 5.9) {
+    ctx.save(); ctx.strokeStyle = 'rgba(192,128,80,0.95)'; ctx.lineWidth = U * 0.025;
+    L(mugAt[0], top - 0.48 * U, mugAt[0], top - 0.22 * U + 0.22 * U * 0.85 * (1 - fill));
+    ctx.restore();
+  }
+
+  const hx = cx + 0.45 * U, sy = F - 1.02 * U;
+  const sh = shoulderOf(hx, sy, 0.04);
+  const rb = reach(sh, btn[0] - 0.03 * U, btn[1]);
+  const rm = reach(sh, mugAt[0] - 0.15 * U, mugAt[1]);
+  const stand = P({ x: hx, y: sy, g: 1 });
+  const keys = [
+    [0, P({ x: cx - 2.6 * U, y: sy, g: 1, w: 1 })],
+    [2.0, P({ x: hx, y: sy, g: 1, w: 1 }), 'l'],
+    [2.4, stand],
+    [3.0, { ...stand, ua1: rb.ua, la1: rb.la }],
+    [3.4, { ...stand, ua1: rb.ua, la1: rb.la }],
+    [3.9, stand],
+    [6.0, stand],
+    [6.5, { ...stand, ua1: rm.ua, la1: rm.la, h: 0.2 }],
+    [6.7, { ...stand, ua1: rm.ua, la1: rm.la, h: 0.2 }],
+    [7.5, { ...stand, ua1: 0.35, la1: 2.3, h: 0.15 }],
+  ];
+  const p = anim(keys, t);
+  const f = figure(p, now);
+  const m = t < 6.6 ? mugAt : [f.hand1[0] + 0.15 * U, f.hand1[1]];
+  mug(m[0], m[1], fill);
+  if (fill > 0.3) steam(m[0], m[1] - 0.11 * U, now, 0.35 * cl((fill - 0.3) * 3));
+}
+
+function sceneSip(t, now) {
+  // 8:25 AM: sun already up. Tall balcony glass door on the right, long sofa beside it.
+  const wx = cx + 0.55 * U, wy = F - 2.8 * U, ww = 1.8 * U, wh = 2.8 * U;
+
+  // outside view through the glass
+  ctx.save();
+  ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+  const sky = ctx.createLinearGradient(0, wy, 0, F);
+  sky.addColorStop(0, 'rgba(120,180,235,0.65)');
+  sky.addColorStop(1, 'rgba(255,215,150,0.55)');
+  ctx.fillStyle = sky; ctx.fillRect(wx, wy, ww, wh);
+  const sun = [wx + ww * 0.72, wy + 0.5 * U];
+  glow(sun[0], sun[1], 1.3 * U, '255,140,40', 0.75);
+  ctx.fillStyle = 'rgba(255,150,50,1)';
+  ctx.beginPath(); ctx.arc(sun[0], sun[1], 0.18 * U, 0, PI * 2); ctx.fill();
+  // slow clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  [[0.2, 0.9, 0.35], [0.65, 1.3, 0.25]].forEach(([fx, fy, r], i) => {
+    const x = wx + ((fx * ww + now * U * 0.05 * (i + 1)) % (ww + U)) - 0.5 * U;
+    ctx.beginPath(); ctx.ellipse(x, wy + fy * U, r * U, r * 0.35 * U, 0, 0, PI * 2); ctx.fill();
+  });
+  // birds
+  for (let i = 0; i < 2; i++) {
+    const bxp = wx - 0.3 * U + ((t - 1.0 - i * 0.6) / 7) * (ww + 0.6 * U);
+    const byp = wy + 1.0 * U + i * 0.15 * U, fl = Math.sin(now * 10 + i) * 0.04 * U;
+    ctx.strokeStyle = 'rgba(20,30,45,0.9)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(bxp - 0.06 * U, byp - fl); ctx.lineTo(bxp, byp); ctx.lineTo(bxp + 0.06 * U, byp - fl); ctx.stroke();
+  }
+  // balcony railing + plant
+  propStyle(0.4);
+  L(wx, F - 0.85 * U, wx + ww, F - 0.85 * U);
+  for (let x = wx + 0.08 * U; x < wx + ww; x += 0.14 * U) L(x, F - 0.85 * U, x, F);
+  const pxp = wx + ww - 0.4 * U;
+  ctx.fillStyle = 'rgba(0,0,0,0.85)';
+  ctx.beginPath(); ctx.moveTo(pxp - 0.14 * U, F - 0.3 * U); ctx.lineTo(pxp + 0.14 * U, F - 0.3 * U);
+  ctx.lineTo(pxp + 0.1 * U, F); ctx.lineTo(pxp - 0.1 * U, F); ctx.closePath(); ctx.fill();
+  propStyle(0.75); ctx.stroke();
+  for (let i = -2; i <= 2; i++) {
+    const sway = Math.sin(now * 1.3 + i) * 0.03 * U;
+    ctx.beginPath(); ctx.moveTo(pxp, F - 0.3 * U);
+    ctx.quadraticCurveTo(pxp + i * 0.1 * U, F - 0.6 * U, pxp + i * 0.2 * U + sway, F - (0.75 - Math.abs(i) * 0.12) * U);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  clothesline(wx, ww); // empty now; towel hung here at 9:20
+  // door frame + curtain
+  ctx.save(); propStyle(0.7);
+  ctx.strokeRect(wx, wy, ww, wh);
+  L(wx + ww / 2, wy, wx + ww / 2, F);
+  L(wx + ww / 2 - 0.06 * U, F - 1.15 * U, wx + ww / 2 - 0.06 * U, F - 0.95 * U);
+  propStyle(0.45);
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    for (let y = wy; y <= F - 0.05 * U; y += 0.1 * U) {
+      const x = wx - 0.05 * U + i * 0.07 * U + Math.sin(y / U * 5 + i + now * 0.6) * 0.025 * U;
+      y === wy ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // sunlight falling into the room
+  ctx.save();
+  const beam = ctx.createLinearGradient(wx, 0, wx - 2.4 * U, 0);
+  beam.addColorStop(0, 'rgba(255,190,90,0.22)'); beam.addColorStop(1, 'rgba(255,160,60,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath(); ctx.moveTo(wx, wy + 0.3 * U); ctx.lineTo(wx, F); ctx.lineTo(wx - 2.4 * U, F); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  // long sofa
+  const s0 = cx - 1.7 * U, s1 = cx + 0.05 * U, seat = F - 0.45 * U;
+  ctx.save(); propStyle(0.6);
+  ctx.beginPath(); ctx.roundRect(s0, seat + 0.12 * U, s1 - s0, F - 0.07 * U - seat - 0.12 * U, 0.04 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s0 + 0.12 * U, seat, s1 - s0 - 0.24 * U, 0.12 * U, 0.05 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s0, F - 1.25 * U, 0.14 * U, 1.18 * U, 0.07 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s1 - 0.12 * U, F - 0.68 * U, 0.12 * U, 0.61 * U, 0.06 * U); ctx.stroke();
+  L(s0 + 0.1 * U, F - 0.07 * U, s0 + 0.08 * U, F); L(s1 - 0.1 * U, F - 0.07 * U, s1 - 0.08 * U, F);
+  ctx.beginPath(); ctx.ellipse(s0 + 0.24 * U, seat - 0.16 * U, 0.08 * U, 0.17 * U, -0.25, 0, PI * 2); ctx.stroke();
+  ctx.restore();
+  // low coffee table in front of the sofa (empty mug is left here)
+  const tTop = F - 0.38 * U;
+  ctx.save(); propStyle(0.6);
+  ctx.strokeRect(cx - 1.0 * U, tTop, 0.75 * U, 0.05 * U);
+  L(cx - 0.92 * U, tTop + 0.05 * U, cx - 0.92 * U, F); L(cx - 0.33 * U, tTop + 0.05 * U, cx - 0.33 * U, F);
+  ctx.restore();
+  const mugSpot = [cx - 0.55 * U, tTop - 0.11 * U];
+
+  // man sitting back, one knee up, facing the balcony
+  const lean = -0.3; // arm angles shift by -lean so the sip still reaches the mouth
+  // continuity: walks in from the kitchen with the full mug, finishes it on the sofa,
+  // leaves the empty mug on the table, then gets up and leaves empty-handed
+  const standH = P({ x: s0 + 0.45 * U, y: F - 1.02 * U, g: 1, fa: 1, ua1: 0.35, la1: 2.3, ua2: 0.1, la2: 0.2 });
+  const seatN = P({ x: s0 + 0.45 * U, y: seat - 0.03 * U, t: 0.05, fa: 1, ua1: 0.35, la1: 2.3, ua2: 0.35, la2: 0.9,
+    th1: PI / 2, sh1: 0.05, th2: PI / 2 - 0.1, sh2: -0.05 });
+  const hold = P({ x: s0 + 0.35 * U, y: seat - 0.03 * U, t: lean, h: 0.3, fa: 1,
+    ua1: 0.35 - lean, la1: 2.3 - lean, ua2: 0.9, la2: 1.5,
+    th1: 1.95, sh1: 1.15, th2: PI / 2 - 0.05, sh2: PI / 2 + 0.05 });
+  const sip = { ...hold, ua1: 0.95 - lean, la1: 3.35 - lean, h: -0.25 };
+  const rp = reach(shoulderOf(seatN.x, seatN.y, 0.5), mugSpot[0] - 0.15 * U, mugSpot[1]);
+  const place = { ...seatN, t: 0.5, h: 0.3, ua1: rp.ua, la1: rp.la };
+  const seatE = { ...seatN, fa: 0, ua1: 0.35, la1: 0.9 };
+  const standE = { ...standH, fa: 0, ua1: 0.08, la1: 0.15 };
+  const p = anim([
+    [0, { ...standH, x: cx - 3.2 * U, w: 1 }],
+    [2.2, { ...standH, w: 1 }, 'l'],
+    [2.6, standH], [3.4, seatN], [4.2, hold],
+    [5.4, hold], [6.2, sip], [7.0, sip], [7.6, hold],
+    [9.0, hold], [9.8, sip], [10.6, sip], [11.2, hold],
+    [12.6, hold], [13.4, sip], [14.4, sip], [15.0, hold], // last sip, coffee finished
+    [15.8, seatN], [16.6, place], [16.9, place], [17.5, seatE],
+    [18.3, standE],
+    [18.9, { ...standE, x: standE.x + 0.6 * U, w: 1 }, 'l'],
+    [28, { ...standE, x: standE.x + 14 * U, w: 1 }, 'l'],
+  ], t);
+  const sipK = cl((p.la1 - (2.3 - lean)) / 1.05);
+  const fill = 1 - cl((t - 5.6) / 8.8);
+  glow(wx - 0.3 * U, wy + 1.4 * U, 3 * U, '255,190,100', 0.10);
+  const f = figure(p, now);
+  if (t < 16.75) {
+    const m = [f.hand1[0] + 0.15 * U * (1 - sipK), f.hand1[1] - 0.02 * U];
+    mug(m[0], m[1], fill, -(0.7 + 0.3 * cl((t - 12.6) / 1)) * sipK);
+    if (sipK < 0.2 && fill > 0.2) steam(m[0], m[1] - 0.11 * U, now, 0.35);
+  } else mug(mugSpot[0], mugSpot[1], 0);
+  [[7.2, 'aah…'], [11.0, 'perfect.']].forEach(([t0, s]) => {
+    if (t > t0 && t < t0 + 1.4) txt(s, f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.15, Math.sin(PI * (t - t0) / 1.4) * 0.85);
+  });
+}
+
+function sceneLaptop(t, now) {
+  // continuity: coffee was finished on the sofa, so he walks in empty-handed, sits, opens laptop
+  const DT = F - 0.81 * U;
+  windowView(cx - 2.0 * U, F - 2.7 * U, 1.0 * U, 1.1 * U, now, 1); // open window behind the chair
+  // chair
+  ctx.save(); propStyle();
+  L(cx - 0.4 * U, F - 0.47 * U, cx + 0.15 * U, F - 0.47 * U);
+  L(cx - 0.4 * U, F - 0.47 * U, cx - 0.4 * U, F - 1.35 * U);
+  L(cx - 0.35 * U, F - 0.47 * U, cx - 0.35 * U, F);
+  L(cx + 0.1 * U, F - 0.47 * U, cx + 0.1 * U, F);
+  // desk
+  ctx.strokeRect(cx + 0.1 * U, DT, 1.9 * U, 0.06 * U);
+  L(cx + 0.7 * U, DT + 0.06 * U, cx + 0.7 * U, F);
+  L(cx + 1.9 * U, DT + 0.06 * U, cx + 1.9 * U, F);
+  ctx.restore();
+
+  deskBag(DT); // laptop bag waits on the desk (picked up at 9:50)
+  // laptop
+  const open = cl((t - 4.0) / 0.7);
+  const lid = 1.75 * ease(open);
+  const hinge = [cx + 1.0 * U, DT - 0.03 * U];
+  const tip = [hinge[0] - 0.55 * U * Math.cos(lid), hinge[1] - 0.55 * U * Math.sin(lid)];
+  const mid = [(hinge[0] + tip[0]) / 2, (hinge[1] + tip[1]) / 2];
+  const on = cl((t - 4.7) / 0.6);
+  glow(mid[0] - 0.2 * U, mid[1], 0.7 * U, '150,195,235', 0.05 * on);
+  ctx.save(); propStyle(0.85);
+  L(cx + 0.45 * U, hinge[1], hinge[0], hinge[1]);
+  if (on > 0) { ctx.strokeStyle = 'rgba(195,215,235,0.85)'; ctx.shadowColor = 'rgba(150,195,235,0.5)'; ctx.shadowBlur = 3 * on; }
+  ctx.lineWidth = U * 0.03;
+  L(hinge[0], hinge[1], tip[0], tip[1]);
+  ctx.restore();
+
+  const seatX = cx - 0.1 * U, seatY = F - 0.5 * U;
+  const shS = shoulderOf(seatX, seatY, 0.1);
+  const rl = reach(shS, cx + 0.45 * U, DT - 0.06 * U);
+  const ru = reach(shS, cx + 0.75 * U, F - 1.2 * U);
+  const k1 = reach(shS, cx + 0.62 * U, DT - 0.05 * U), k2 = reach(shS, cx + 0.56 * U, DT - 0.05 * U);
+  const standM = P({ x: cx - 0.3 * U, y: F - 1.02 * U, g: 1 });
+  const sit = P({ x: seatX, y: seatY, t: 0.1, ua1: 0.3, la1: 0.8, ua2: 0.25, la2: 0.75, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04 });
+  const type = { ...sit, ua1: k1.ua, la1: k1.la, ua2: k2.ua, la2: k2.la, h: 0.15 };
+  const keys = [
+    [0, { ...standM, x: cx - 3.0 * U, w: 1 }],
+    [2.2, { ...standM, w: 1 }, 'l'],
+    [2.5, standM],
+    [3.3, sit],
+    [3.9, { ...sit, ua1: rl.ua, la1: rl.la, h: 0.2 }], // lift the lid
+    [4.6, { ...sit, ua1: ru.ua, la1: ru.la, h: 0.1 }],
+    [5.2, type], [13, type],
+    [14.2, P({ x: cx + 0.15 * U, y: F - 1.02 * U, g: 1 })], // gets up, leaves the laptop on
+    [14.8, P({ x: cx + 0.75 * U, y: F - 1.02 * U, g: 1, w: 1 }), 'l'],
+    [22, P({ x: cx + 14 * U, y: F - 1.02 * U, g: 1, w: 1 }), 'l'],
+  ];
+  const p = anim(keys, t);
+  if (t > 5.2 && t < 13) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
+  const f = figure(p, now);
+
+  // screen content panel
+  const lines = ['Today', '• Reply emails (48)', '• Standup at 10:30', '• Finish the report', '• Lunch?'];
+  const shown = Math.max(0, Math.floor((t - 5.6) * 16));
+  if (shown > 0) {
+    const pw = 2.0 * TU, ph = 1.35 * TU, px = cx + 1.25 * U, py = DT - ph - 1.0 * U;
+    ctx.save();
+    ctx.globalAlpha = cl((t - 5.6) / 0.5) * (1 - cl((t - 13) / 0.8));
+    ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
+    ctx.fillStyle = 'rgba(10,20,35,0.85)';
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill(); ctx.stroke();
+    let left = shown;
+    lines.forEach((s, i) => {
+      if (left <= 0) return;
+      const part = s.slice(0, left); left -= s.length;
+      ctx.font = `${i === 0 ? 500 : 300} ${Math.round(TU * (i === 0 ? 0.16 : 0.13))}px ui-monospace, Consolas, monospace`;
+      ctx.fillStyle = i === 0 ? '#bfe3ff' : '#fff'; ctx.textBaseline = 'middle';
+      ctx.fillText(part + (left <= 0 && Math.floor(now * 2) % 2 ? '▍' : ''), px + 0.15 * TU, py + 0.22 * TU + i * 0.24 * TU);
+    });
+    ctx.restore();
+  }
+}
+
+/* ================= PART 2: 9:00 AM onwards ================= */
+const DRESS = { sht: 1, pn: 1, pf: 1 };
+const SY = () => F - 1.02 * U; // standing hip height
+const kr = (base, r, extra = {}) => ({ ...base, ua1: r.ua, la1: r.la, ...extra });
+const kr2 = (base, r, extra = {}) => ({ ...base, ua2: r.ua, la2: r.la, ...extra });
+// reach while facing left (f = -1): mirror the target into the figure's local frame
+const reachL = (hx, hy, t, tx, ty) => reach(shoulderOf(hx, hy, t), 2 * hx - tx, ty);
+function legIK(hx, hy, fx, fy) {
+  const a1 = 0.52 * U, a2 = 0.5 * U;
+  const d = Math.min(Math.hypot(fx - hx, fy - hy), a1 + a2 - 0.01);
+  const a = Math.atan2(fx - hx, fy - hy);
+  const b = Math.acos(Math.max(-1, Math.min(1, (a1 * a1 + d * d - a2 * a2) / (2 * a1 * d))));
+  const th = a + b, kx = hx + Math.sin(th) * a1, ky = hy + Math.cos(th) * a1;
+  return { th, sh: Math.atan2(fx - kx, fy - ky) };
+}
+// walk out to the right starting at time t0 from x0
+const walkOut = (base, t0, x0) => [
+  [t0 + 0.6, { ...base, x: x0 + 0.6 * U, w: 1 }, 'l'],
+  [t0 + 9, { ...base, x: x0 + 14 * U, w: 1 }, 'l'],
+];
+
+// same kitchen as the coffee scene
+function kitchenBase(now) {
+  const top = F - 0.95 * U;
+  windowView(cx + 0.5 * U, F - 2.65 * U, 1.05 * U, 0.85 * U, now, -1);
+  ctx.save(); propStyle();
+  ctx.strokeRect(cx + 0.6 * U, top, 2.5 * U, 0.07 * U);
+  ctx.strokeRect(cx + 0.68 * U, top + 0.07 * U, 2.34 * U, F - top - 0.07 * U);
+  L(cx + 1.85 * U, top + 0.07 * U, cx + 1.85 * U, F);
+  L(cx + 1.7 * U, top + 0.45 * U, cx + 1.7 * U, top + 0.6 * U);
+  L(cx + 2.0 * U, top + 0.45 * U, cx + 2.0 * U, top + 0.6 * U);
+  const shY = F - 2.0 * U;
+  L(cx + 1.75 * U, shY, cx + 2.9 * U, shY);
+  L(cx + 1.9 * U, shY, cx + 1.9 * U, shY + 0.12 * U); L(cx + 2.75 * U, shY, cx + 2.75 * U, shY + 0.12 * U);
+  [[1.95, 0.16, 0.3], [2.25, 0.14, 0.22], [2.5, 0.18, 0.34]].forEach(([x, w, h]) => {
+    ctx.beginPath(); ctx.roundRect(cx + x * U, shY - h * U, w * U, h * U, 0.03 * U); ctx.stroke();
+    L(cx + (x + 0.02) * U, shY - (h + 0.04) * U, cx + (x + w - 0.02) * U, shY - (h + 0.04) * U);
+  });
+  ctx.strokeRect(cx + 0.95 * U, top - 0.75 * U, 0.5 * U, 0.75 * U);
+  L(cx + 0.95 * U, top - 0.55 * U, cx + 0.72 * U, top - 0.55 * U);
+  L(cx + 0.8 * U, top - 0.55 * U, cx + 0.8 * U, top - 0.48 * U);
+  ctx.restore();
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.4)';
+  ctx.beginPath(); ctx.arc(cx + 1.2 * U, top - 0.62 * U, 0.04 * U, 0, PI * 2); ctx.fill(); ctx.restore();
+  return top;
+}
+
+/* ---- 9:00 bread omelette ---- */
+function sceneOmelette(t, now) {
+  const top = kitchenBase(now);
+  const HX = cx + 1.5 * U, sy = SY();
+  const on = t > 3.2 && t < 10.4;
+  ctx.save(); propStyle();
+  ctx.strokeRect(cx + 1.9 * U, top - 0.05 * U, 0.7 * U, 0.05 * U);
+  ctx.restore();
+  ctx.save(); ctx.fillStyle = on ? 'rgba(255,140,60,1)' : 'rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(cx + 1.95 * U, top - 0.025 * U, 0.022 * U, 0, PI * 2); ctx.fill(); ctx.restore();
+  const panY = top - 0.08 * U;
+  if (on) {
+    ctx.save();
+    for (let i = 0; i < 5; i++) {
+      const fx = cx + (2.13 + i * 0.06) * U, fh = (0.05 + 0.025 * Math.sin(now * 22 + i * 1.3)) * U;
+      ctx.fillStyle = i % 2 ? 'rgba(255,150,60,0.9)' : 'rgba(110,160,255,0.85)';
+      ctx.beginPath(); ctx.moveTo(fx - 0.02 * U, top - 0.05 * U); ctx.lineTo(fx, top - 0.05 * U - fh); ctx.lineTo(fx + 0.02 * U, top - 0.05 * U); ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.save(); propStyle(0.85);
+  ctx.beginPath(); ctx.moveTo(cx + 2.02 * U, panY - 0.04 * U); ctx.lineTo(cx + 2.06 * U, panY);
+  ctx.lineTo(cx + 2.44 * U, panY); ctx.lineTo(cx + 2.48 * U, panY - 0.04 * U); ctx.stroke();
+  L(cx + 2.03 * U, panY - 0.03 * U, cx + 1.78 * U, panY - 0.07 * U);
+  ctx.restore();
+
+  const sh = shoulderOf(HX, sy, 0.04);
+  const stand = P({ x: HX, y: sy, g: 1, ...DRESS }); // already dressed (eats after getting ready)
+  const K = (tx, ty) => kr(stand, reach(sh, tx, ty), { h: 0.25 });
+  const knob = K(cx + 1.95 * U, top - 0.03 * U), egg = K(cx + 2.15 * U, top - 0.35 * U);
+  const handle = K(cx + 1.8 * U, panY - 0.07 * U), bread = K(cx + 2.2 * U, top - 0.2 * U);
+  const plateAt = [cx + 1.5 * U, top - 0.02 * U];
+  const plateR = K(plateAt[0] - 0.13 * U, plateAt[1] - 0.02 * U);
+  const eat = { ...stand, ua1: 0.35, la1: 1.9, ua2: 0.3, la2: 0.6, h: 0.2 };
+  const bite = { ...eat, ua2: 0.95, la2: 3.35, h: -0.05 };
+  const p = anim([
+    [0, { ...stand, x: cx - 2.6 * U, w: 1 }], [2.2, { ...stand, w: 1 }, 'l'], [2.5, stand],
+    [3.0, knob], [3.3, knob], [3.7, stand],
+    [4.0, egg], [4.6, egg], [5.0, stand],
+    [5.6, handle], [6.7, handle], [7.0, stand],
+    [7.4, bread], [8.0, bread], [8.3, handle], [9.1, handle],
+    [9.4, K(cx + 2.2 * U, panY - 0.06 * U)], [10.0, K(plateAt[0], plateAt[1] - 0.05 * U)],
+    [10.3, knob], [10.6, knob], [10.9, stand],
+    [11.3, plateR], [11.5, plateR], [11.9, eat],
+    [12.3, bite], [12.7, eat], [13.4, bite], [13.8, eat], [14.5, bite], [14.9, eat],
+    [15.5, plateR], [15.8, plateR], [16.4, stand],
+    ...walkOut(stand, 16.4, HX),
+  ], t);
+  const f = figure(p, now);
+
+  let lift = 0, flipS = 1;
+  for (const t0 of [6.0, 8.5]) { const u = (t - t0) / 0.6; if (u > 0 && u < 1) { lift = Math.sin(PI * u) * 0.28 * U; flipS = Math.cos(2 * PI * u); } }
+  const holding = t > 11.5 && t < 15.65;
+  const plate = holding ? [f.hand1[0] + 0.13 * U, f.hand1[1] + 0.02 * U] : plateAt;
+  ctx.save(); propStyle(0.85); ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.beginPath(); ctx.ellipse(plate[0], plate[1], 0.17 * U, 0.03 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  let pos = [cx + 2.25 * U, panY - 0.03 * U - lift];
+  if (t > 9.4) {
+    const u = ease(cl((t - 9.4) / 0.6));
+    pos = [pos[0] + (plate[0] - pos[0]) * u, pos[1] + (plate[1] - 0.03 * U - pos[1]) * u - Math.sin(PI * u) * 0.3 * U];
+  }
+  const eaten = (t > 12.5 ? 1 : 0) + (t > 13.6 ? 1 : 0) + (t > 14.7 ? 1 : 0);
+  const sz = cl((t - 4.4) / 0.8) * (1 - eaten / 3);
+  if (t > 3.9 && t < 4.45) {
+    ctx.save(); ctx.fillStyle = '#f4efe6';
+    ctx.beginPath(); ctx.ellipse(f.hand1[0] + 0.03 * U, f.hand1[1] - 0.03 * U, 0.04 * U, 0.05 * U, 0, 0, PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (t > 4.4 && t < 4.65) {
+    const u = (t - 4.4) / 0.25;
+    ctx.save(); ctx.fillStyle = 'rgba(250,200,60,1)';
+    ctx.beginPath(); ctx.arc(cx + 2.18 * U, top - 0.35 * U + u * 0.25 * U, 0.03 * U, 0, PI * 2); ctx.fill(); ctx.restore();
+  }
+  if (sz > 0) {
+    const gold = cl((t - 8.8) / 1);
+    ctx.save();
+    ctx.fillStyle = `rgba(${245 - 20 * gold},${200 - 40 * gold},${80 - 30 * gold},1)`;
+    ctx.beginPath(); ctx.ellipse(pos[0], pos[1], 0.17 * U * sz, Math.max(0.004 * U, 0.03 * U * Math.abs(flipS)), 0, 0, PI * 2); ctx.fill();
+    const ba = cl((t - 7.6) / 0.4);
+    if (ba > 0) {
+      ctx.globalAlpha *= ba;
+      ctx.fillStyle = `rgba(${215 - 30 * gold},${165 - 40 * gold},${100 - 40 * gold},1)`; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+      for (const dx of [-0.075, 0.075]) {
+        ctx.beginPath(); ctx.roundRect(pos[0] + (dx - 0.065) * U * sz, pos[1] - 0.06 * U, 0.13 * U * sz, 0.04 * U, 0.01 * U); ctx.fill(); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    if (on || (t > 10.4 && t < 14)) steam(pos[0], pos[1] - 0.04 * U, now, 0.3);
+  }
+  if (t > 4.6 && t < 5.8) txt('chhhh…', cx + 2.25 * U, top - 0.55 * U, TU * 0.13, Math.sin(PI * (t - 4.6) / 1.2) * 0.7);
+  if (t > 13.9 && t < 15.1) txt('yum!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 13.9) / 1.2) * 0.85);
+}
+
+/* ---- 9:15 bathroom ---- */
+function sceneBath(t, now) {
+  windowView(cx - 1.9 * U, F - 2.75 * U, 0.6 * U, 0.5 * U, now, 1);
+  ctx.save(); ctx.fillStyle = 'rgba(230,235,240,0.25)'; ctx.fillRect(cx - 1.9 * U, F - 2.75 * U, 0.6 * U, 0.5 * U); ctx.restore(); // frosted glass
+  ctx.save(); propStyle(0.1);
+  for (let k = 1; k <= 5; k++) L(cx - 2.6 * U, F - k * 0.3 * U, cx + 2.6 * U, F - k * 0.3 * U);
+  ctx.restore();
+  const ST = F - 0.92 * U;
+  ctx.save(); propStyle(0.6);
+  L(cx - 0.7 * U, ST, cx - 0.2 * U, ST);
+  ctx.beginPath(); ctx.moveTo(cx - 0.68 * U, ST); ctx.quadraticCurveTo(cx - 0.45 * U, ST + 0.32 * U, cx - 0.22 * U, ST); ctx.stroke();
+  L(cx - 0.47 * U, ST + 0.16 * U, cx - 0.49 * U, F); L(cx - 0.41 * U, ST + 0.16 * U, cx - 0.39 * U, F);
+  L(cx - 0.2 * U, ST, cx - 0.2 * U, ST - 0.2 * U); L(cx - 0.2 * U, ST - 0.2 * U, cx - 0.32 * U, ST - 0.2 * U); L(cx - 0.32 * U, ST - 0.2 * U, cx - 0.32 * U, ST - 0.14 * U);
+  ctx.strokeRect(cx - 0.75 * U, F - 2.05 * U, 0.5 * U, 0.65 * U);
+  propStyle(0.25); L(cx - 0.68 * U, F - 1.55 * U, cx - 0.5 * U, F - 1.95 * U);
+  propStyle(0.6);
+  ctx.strokeRect(cx - 0.62 * U, ST - 0.12 * U, 0.08 * U, 0.12 * U); // brush cup
+  L(cx + 0.6 * U, F - 2.6 * U, cx + 1.95 * U, F - 2.6 * U);
+  L(cx + 1.7 * U, F - 2.75 * U, cx + 1.7 * U, F - 2.5 * U); L(cx + 1.7 * U, F - 2.5 * U, cx + 1.5 * U, F - 2.42 * U);
+  ctx.strokeRect(cx + 1.42 * U, F - 2.45 * U, 0.12 * U, 0.04 * U);
+  ctx.strokeRect(cx + 0.6 * U, F - 0.1 * U, 1.35 * U, 0.1 * U);
+  ctx.restore();
+
+  const HX = cx - 0.95 * U, sy = SY(), SX = cx + 1.25 * U;
+  const stand = P({ x: HX, y: sy, g: 1 });
+  const sh = shoulderOf(HX, sy, 0.04), shB = shoulderOf(HX, sy, 0.45);
+  const cup = kr(stand, reach(sh, cx - 0.58 * U, ST - 0.13 * U));
+  const brush = kr(stand, reach(sh, cx - 0.64 * U, F - 1.86 * U), { h: 0.1 });
+  const rT = reach(shB, cx - 0.36 * U, ST - 0.05 * U);
+  const bend = { ...stand, t: 0.45, h: 0.2, ua1: rT.ua, la1: rT.la, ua2: rT.ua - 0.1, la2: rT.la - 0.1 };
+  const rF = reach(shB, cx - 0.5 * U, F - 1.78 * U);
+  const wash = { ...bend, ua1: rF.ua, la1: rF.la, ua2: rF.ua - 0.1, la2: rF.la };
+  const shower = { ...stand, x: SX };
+  const scrub = { ...shower, ua1: 2.7, la1: 3.3, ua2: 2.5, la2: 3.1, h: -0.15 };
+  const towel = { ...shower, tw: 1 };
+  const p = anim([
+    [0, { ...stand, x: cx - 3.0 * U, w: 1 }], [2.0, { ...stand, w: 1 }, 'l'], [2.2, stand],
+    [2.6, cup], [2.8, cup], [3.2, brush], [6.4, brush],
+    [6.8, bend], [7.6, bend], [8.0, wash], [8.6, wash], [9.0, stand],
+    [10.2, { ...shower, w: 1 }, 'l'], [10.4, shower],
+    [11.0, scrub], [15.4, scrub], [15.8, shower], [16.4, towel],
+    ...walkOut(towel, 16.4, SX),
+  ], t);
+  if (t > 3.2 && t < 6.4) p.la1 += 0.18 * Math.sin(now * 18);
+  if (t > 11.0 && t < 15.4) { p.ua1 += 0.15 * Math.sin(now * 9); p.ua2 += 0.15 * Math.sin(now * 9 + 1); }
+
+  if (t > 11.0 && t < 15.4) { // shower water, behind the curtain
+    ctx.save(); ctx.strokeStyle = 'rgba(150,200,240,0.6)'; ctx.lineWidth = 1;
+    for (let i = 0; i < 16; i++) {
+      const r = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+      const yy = F - 2.4 * U + ((now * 1.8 + r) % 1) * 2.3 * U;
+      const xx = cx + (1.25 + (r - 0.5) * 0.5) * U + (yy - (F - 2.4 * U)) * (r - 0.5) * 0.15;
+      L(xx, yy, xx, yy + 0.08 * U);
+    }
+    ctx.restore();
+  }
+  const f = figure(p, now);
+  const brushing = t > 2.7 && t < 6.6;
+  ctx.save(); propStyle(0.9);
+  if (brushing) L(f.hand1[0], f.hand1[1], f.hand1[0] - 0.13 * U, f.hand1[1] - 0.04 * U);
+  else L(cx - 0.58 * U, ST - 0.1 * U, cx - 0.56 * U, ST - 0.26 * U);
+  ctx.restore();
+  if (t > 3.3 && t < 6.8) {
+    ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(f.head[0] + (0.12 + 0.03 * Math.sin(now * 5 + i)) * U, f.head[1] + (0.05 + i * 0.02) * U, 0.018 * U, 0, PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+  if (t > 6.6 && t < 8.7) {
+    ctx.save(); ctx.strokeStyle = 'rgba(150,200,240,0.8)'; ctx.lineWidth = U * 0.02;
+    L(cx - 0.32 * U, ST - 0.14 * U, cx - 0.32 * U, ST + 0.06 * U); ctx.restore();
+  }
+  if (t > 7.9 && t < 8.7) {
+    ctx.save(); ctx.fillStyle = 'rgba(150,200,240,0.8)';
+    for (let i = 0; i < 5; i++) { const u = (now * 2 + i / 5) % 1; ctx.beginPath(); ctx.arc(f.head[0] + (0.1 + i * 0.03) * U, f.head[1] + u * 0.4 * U, 0.012 * U, 0, PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+  // curtain: closes while showering, see-through
+  const cf = cl((t - 10.4) / 0.6) * (1 - cl((t - 15.6) / 0.6));
+  const xL = cx + 1.82 * U - cf * 1.22 * U, xR = cx + 1.95 * U;
+  ctx.save();
+  ctx.fillStyle = `rgba(120,170,185,${0.15 + 0.5 * cf})`;
+  ctx.fillRect(xL, F - 2.58 * U, xR - xL, 2.4 * U);
+  propStyle(0.5);
+  const n = 3 + Math.round(cf * 8);
+  for (let i = 0; i <= n; i++) {
+    const x = xL + (xR - xL) * i / n;
+    ctx.beginPath(); ctx.moveTo(x, F - 2.58 * U);
+    ctx.quadraticCurveTo(x + 0.03 * U * Math.sin(i + now), F - 1.4 * U, x, F - 0.18 * U); ctx.stroke();
+  }
+  ctx.restore();
+  if (t > 12 && t < 15.8) {
+    ctx.save(); ctx.fillStyle = 'rgba(255,255,255,0.07)';
+    for (let i = 0; i < 4; i++) { const u = (now * 0.25 + i / 4) % 1; ctx.beginPath(); ctx.ellipse(cx + (1.0 + i * 0.25) * U, F - 2.6 * U - u * 0.6 * U, (0.25 + u * 0.2) * U, 0.12 * U, 0, 0, PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+}
+
+/* ---- 9:20 wet towel out to dry on the balcony (same living room as 8:25) ---- */
+// clothesline on the balcony, seen through the glass door (also drawn, empty, at 8:25)
+function clothesline(wx, ww) {
+  // foldable clothes-drying rack standing on the balcony (towel goes over the top rail)
+  const a = wx + 0.05 * U, b = wx + 0.45 * U, y = F - 0.7 * U; // low rack in the left corner, below railing height
+  ctx.save(); propStyle(0.45);
+  L(a - 0.04 * U, F, a, y); L(b + 0.04 * U, F, b, y);
+  L(a - 0.05 * U, y, b + 0.05 * U, y); L(a - 0.03 * U, F - 0.38 * U, b + 0.03 * U, F - 0.38 * U);
+  ctx.restore();
+  return { a, b, y };
+}
+function towelOnLine(x, y, now) {
+  ctx.save(); ctx.fillStyle = 'rgba(120,210,200,0.9)'; ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+  ctx.fillRect(x - 0.18 * U, y, 0.36 * U, 0.42 * U); ctx.strokeRect(x - 0.18 * U, y, 0.36 * U, 0.42 * U);
+  L(x - 0.18 * U, y + 0.3 * U, x + 0.18 * U, y + 0.3 * U);
+  const k = (now * 0.7) % 1;
+  ctx.fillStyle = `rgba(150,200,240,${0.8 * (1 - k)})`;
+  ctx.beginPath(); ctx.arc(x - 0.08 * U, y + 0.44 * U + k * (F - y - 0.44 * U), 0.012 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+}
+function sceneBalcony(t, now) {
+  const wx = cx + 0.55 * U, wy = F - 2.8 * U, ww = 1.8 * U, wh = 2.8 * U;
+  const s0 = cx - 1.7 * U, s1 = cx + 0.05 * U, seat = F - 0.45 * U;
+  const open = cl((t - 2.6) / 0.6) * (1 - cl((t - 8.2) / 0.6)); // left glass pane slides open
+
+  // outside through the glass (sun higher than at 8:25)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+  const sky = ctx.createLinearGradient(0, wy, 0, F);
+  sky.addColorStop(0, 'rgba(120,180,235,0.65)'); sky.addColorStop(1, 'rgba(255,215,150,0.55)');
+  ctx.fillStyle = sky; ctx.fillRect(wx, wy, ww, wh);
+  const sun = [wx + ww * 0.72, wy + 0.3 * U];
+  glow(sun[0], sun[1], 1.3 * U, '255,170,60', 0.75);
+  ctx.fillStyle = 'rgba(255,175,70,1)';
+  ctx.beginPath(); ctx.arc(sun[0], sun[1], 0.18 * U, 0, PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  [[0.2, 0.9, 0.35], [0.65, 1.3, 0.25]].forEach(([fx, fy, r], i) => {
+    const x = wx + ((fx * ww + now * U * 0.05 * (i + 1)) % (ww + U)) - 0.5 * U;
+    ctx.beginPath(); ctx.ellipse(x, wy + fy * U, r * U, r * 0.35 * U, 0, 0, PI * 2); ctx.fill();
+  });
+  ctx.restore();
+  const line = clothesline(wx, ww);
+  const towelX = (line.a + line.b) / 2;
+  if (t > 5.7) towelOnLine(towelX, line.y + 0.03 * U, now);
+
+  // man: on the balcony he is a little further away (scaled) and behind the railing
+  const sy = SY(), IN = wx - 0.3 * U, OUT = wx + 0.6 * U, depth = 0.85;
+  const kOf = (x) => 1 - (1 - depth) * cl((x - IN) / (OUT - IN));
+  const st = P({ x: IN, y: sy, g: 1, tw: 1 });
+  const rDoor = reach(shoulderOf(IN, sy, 0.04), wx + 0.05 * U, F - 1.15 * U);
+  const atLine = { ...st, x: OUT };
+  // reach in the figure's own (unscaled) space
+  const toLocal = (x, y) => [OUT + (x - OUT) / depth, F + (y - F) / depth];
+  const bendT = 0.7; // bends down to the low rack, facing left
+  const l1 = toLocal(towelX - 0.12 * U, line.y + 0.02 * U), l2 = toLocal(towelX + 0.12 * U, line.y + 0.02 * U);
+  const lean = { ...atLine, f: -1, t: bendT, h: 0.3 };
+  const hang = kr2(kr(lean, reachL(OUT, sy, bendT, l1[0], l1[1])), reachL(OUT, sy, bendT, l2[0], l2[1]));
+  const done = { ...atLine, f: -1, tw: 0 };
+  const back = { ...done, x: IN };
+  const p = anim([
+    [0, { ...st, x: cx - 3.4 * U, w: 1 }], [2.2, { ...st, w: 1 }, 'l'], [2.4, st],
+    [2.6, kr(st, rDoor)], [3.1, kr(st, rDoor)], [3.3, st],
+    [4.4, { ...atLine, w: 1 }, 'l'], [4.6, atLine],
+    [4.9, { ...atLine, f: -1 }], [5.4, hang], [6.0, { ...hang, tw: 0 }], [6.3, done],
+    [6.5, { ...done, h: -0.25 }], [7.1, { ...done, h: -0.25 }], [7.3, done], // a moment in the sun
+    [7.4, { ...done, f: -1 }], [8.0, { ...back, f: -1, w: 1 }, 'l'], [8.1, { ...back, f: -1 }],
+    [8.3, back], [8.4, kr(back, rDoor)], [8.8, kr(back, rDoor)], [9.0, back],
+    [9.4, { ...back, f: -1 }], [10.0, { ...back, f: -1, x: IN - 0.6 * U, w: 1 }, 'l'],
+    [19, { ...back, f: -1, x: IN - 14 * U, w: 1 }, 'l'],
+  ], t);
+  const k = kOf(p.x), outside = p.x > wx + 0.1 * U;
+  const drawMan = () => {
+    ctx.save(); ctx.translate(p.x, F); ctx.scale(k, k); ctx.translate(-p.x, -F);
+    const f = figure(p, now);
+    ctx.restore();
+    const w = (pt) => [p.x + (pt[0] - p.x) * k, F + (pt[1] - F) * k];
+    return { hand1: w(f.hand1), hand2: w(f.hand2) };
+  };
+  let fm = null;
+  if (outside) fm = drawMan();
+  // railing + plant (in front of him when he is out on the balcony)
+  ctx.save();
+  ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();
+  propStyle(0.4);
+  L(wx, F - 0.85 * U, wx + ww, F - 0.85 * U);
+  for (let x = wx + 0.08 * U; x < wx + ww; x += 0.14 * U) L(x, F - 0.85 * U, x, F);
+  const pxp = wx + ww - 0.4 * U;
+  ctx.fillStyle = 'rgba(0,0,0,0.85)';
+  ctx.beginPath(); ctx.moveTo(pxp - 0.14 * U, F - 0.3 * U); ctx.lineTo(pxp + 0.14 * U, F - 0.3 * U);
+  ctx.lineTo(pxp + 0.1 * U, F); ctx.lineTo(pxp - 0.1 * U, F); ctx.closePath(); ctx.fill();
+  propStyle(0.75); ctx.stroke();
+  for (let i = -2; i <= 2; i++) {
+    const sway = Math.sin(now * 1.3 + i) * 0.03 * U;
+    ctx.beginPath(); ctx.moveTo(pxp, F - 0.3 * U);
+    ctx.quadraticCurveTo(pxp + i * 0.1 * U, F - 0.6 * U, pxp + i * 0.2 * U + sway, F - (0.75 - Math.abs(i) * 0.12) * U);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // door frame; the left pane's edge slides right when open
+  ctx.save(); propStyle(0.7);
+  ctx.strokeRect(wx, wy, ww, wh);
+  L(wx + ww / 2, wy, wx + ww / 2, F);
+  if (open > 0.02) { propStyle(0.5); L(wx + open * ww / 2, wy, wx + open * ww / 2, F); }
+  propStyle(0.45);
+  for (let i = 0; i < 4; i++) {
+    ctx.beginPath();
+    for (let y = wy; y <= F - 0.05 * U; y += 0.1 * U) {
+      const x = wx - 0.05 * U + i * 0.07 * U + Math.sin(y / U * 5 + i + now * 0.6) * 0.025 * U;
+      y === wy ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save();
+  const beam = ctx.createLinearGradient(wx, 0, wx - 2.4 * U, 0);
+  beam.addColorStop(0, 'rgba(255,190,90,0.22)'); beam.addColorStop(1, 'rgba(255,160,60,0)');
+  ctx.fillStyle = beam;
+  ctx.beginPath(); ctx.moveTo(wx, wy + 0.3 * U); ctx.lineTo(wx, F); ctx.lineTo(wx - 2.4 * U, F); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  // the same long sofa and coffee table, empty mug still where he left it at 8:25
+  ctx.save(); propStyle(0.6);
+  ctx.beginPath(); ctx.roundRect(s0, seat + 0.12 * U, s1 - s0, F - 0.07 * U - seat - 0.12 * U, 0.04 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s0 + 0.12 * U, seat, s1 - s0 - 0.24 * U, 0.12 * U, 0.05 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s0, F - 1.25 * U, 0.14 * U, 1.18 * U, 0.07 * U); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(s1 - 0.12 * U, F - 0.68 * U, 0.12 * U, 0.61 * U, 0.06 * U); ctx.stroke();
+  L(s0 + 0.1 * U, F - 0.07 * U, s0 + 0.08 * U, F); L(s1 - 0.1 * U, F - 0.07 * U, s1 - 0.08 * U, F);
+  ctx.beginPath(); ctx.ellipse(s0 + 0.24 * U, seat - 0.16 * U, 0.08 * U, 0.17 * U, -0.25, 0, PI * 2); ctx.stroke();
+  const tTop = F - 0.38 * U;
+  ctx.strokeRect(cx - 1.0 * U, tTop, 0.75 * U, 0.05 * U);
+  L(cx - 0.92 * U, tTop + 0.05 * U, cx - 0.92 * U, F); L(cx - 0.33 * U, tTop + 0.05 * U, cx - 0.33 * U, F);
+  ctx.restore();
+  mug(cx - 0.55 * U, tTop - 0.11 * U, 0);
+  glow(wx - 0.3 * U, wy + 1.4 * U, 3 * U, '255,190,100', 0.10);
+  if (!outside) fm = drawMan();
+  if (t > 4.6 && t < 5.7) { ctx.save(); ctx.fillStyle = 'rgba(120,210,200,0.9)'; ctx.fillRect(fm.hand1[0] - 0.05 * U, fm.hand1[1], 0.3 * U, 0.4 * U); ctx.restore(); }
+}
+/* ---- ironing board, iron and clothes (bedroom) ---- */
+const BT = () => F - 0.95 * U;
+function board() {
+  const bt = BT();
+  ctx.save(); propStyle(0.6);
+  ctx.beginPath(); ctx.moveTo(cx + 1.32 * U, bt); ctx.quadraticCurveTo(cx + 1.18 * U, bt + 0.02 * U, cx + 1.32 * U, bt + 0.04 * U);
+  ctx.lineTo(cx + 2.5 * U, bt + 0.04 * U); ctx.lineTo(cx + 2.5 * U, bt); ctx.closePath(); ctx.stroke();
+  L(cx + 1.55 * U, bt + 0.04 * U, cx + 2.25 * U, F); L(cx + 2.25 * U, bt + 0.04 * U, cx + 1.55 * U, F);
+  L(cx + 1.05 * U, F - 2.1 * U, cx + 1.05 * U, F - 2.02 * U); // wall hook
+  ctx.restore();
+}
+function iron(x, y, hot) {
+  ctx.save(); propStyle(0.9); ctx.fillStyle = 'rgba(70,75,85,1)';
+  ctx.beginPath(); ctx.moveTo(x - 0.12 * U, y); ctx.lineTo(x + 0.11 * U, y); ctx.lineTo(x + 0.06 * U, y - 0.07 * U); ctx.lineTo(x - 0.09 * U, y - 0.07 * U); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 0.06 * U, y - 0.07 * U); ctx.lineTo(x - 0.04 * U, y - 0.13 * U); ctx.lineTo(x + 0.04 * U, y - 0.13 * U); ctx.lineTo(x + 0.05 * U, y - 0.07 * U); ctx.stroke();
+  if (hot) { ctx.fillStyle = 'rgba(255,120,60,1)'; ctx.beginPath(); ctx.arc(x + 0.02 * U, y - 0.045 * U, 0.012 * U, 0, PI * 2); ctx.fill(); }
+  ctx.restore();
+}
+function flatCloth(x0, x1, y, color, wrinkle, collar) {
+  ctx.save(); ctx.fillStyle = color; ctx.fillRect(x0, y - 0.035 * U, x1 - x0, 0.035 * U);
+  propStyle(0.6); ctx.strokeRect(x0, y - 0.035 * U, x1 - x0, 0.035 * U);
+  if (collar) L(x1 - 0.06 * U, y - 0.035 * U, x1 - 0.03 * U, y - 0.06 * U);
+  if (wrinkle > 0) {
+    ctx.strokeStyle = `rgba(255,255,255,${0.7 * wrinkle})`; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = x0 + 0.03 * U, k = 0; x < x1 - 0.02 * U; x += 0.04 * U, k++) ctx.lineTo(x, y - 0.035 * U - (k % 2 ? 0.035 : 0.005) * U);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+const SHIRT_C = 'rgba(140,175,215,0.95)', PANT_C = 'rgba(55,65,95,1)';
+function hangingShirt(hx, hy, withShirt) {
+  ctx.save(); propStyle(0.7);
+  L(hx, hy, hx - 0.14 * U, hy + 0.11 * U); L(hx, hy, hx + 0.14 * U, hy + 0.11 * U); L(hx - 0.14 * U, hy + 0.11 * U, hx + 0.14 * U, hy + 0.11 * U);
+  if (withShirt) {
+    ctx.fillStyle = SHIRT_C;
+    ctx.beginPath(); ctx.moveTo(hx - 0.15 * U, hy + 0.11 * U); ctx.lineTo(hx + 0.15 * U, hy + 0.11 * U);
+    ctx.lineTo(hx + 0.13 * U, hy + 0.62 * U); ctx.lineTo(hx - 0.13 * U, hy + 0.62 * U); ctx.closePath(); ctx.fill(); ctx.stroke();
+    L(hx - 0.05 * U, hy + 0.11 * U, hx, hy + 0.2 * U); L(hx + 0.05 * U, hy + 0.11 * U, hx, hy + 0.2 * U);
+  }
+  ctx.restore();
+}
+const IRON_REST = () => [cx + 1.36 * U, BT() - 0.005 * U];
+function ironX(t, t0, t1) { // iron position while ironing between t0..t1
+  const rest = IRON_REST()[0], a = cx + 1.42 * U, b = cx + 1.88 * U;
+  if (t < t0 + 0.3) return rest + (a - rest) * ease(cl((t - t0) / 0.3));
+  if (t > t1 - 0.4) return a + (rest - a) * ease(cl((t - (t1 - 0.4)) / 0.4));
+  return a + (b - a) * (0.5 - 0.5 * Math.cos(2 * PI * (t - t0 - 0.3) / 1.3));
+}
+
+/* ---- 9:35 iron shirt + pant ---- */
+function sceneIron(t, now) {
+  const { clock: ck } = bedroom();
+  clock(ck[0], ck[1], false, now);
+  board();
+  const bt = BT(), HX = cx + 1.45 * U, sy = SY();
+  const shI = shoulderOf(HX, sy, 0.04);
+  // towel is already drying on the balcony; he comes back from that side (enters from the right, facing left)
+  const stI = P({ x: HX, y: sy, g: 1 });
+  const K = (tx, ty) => kr(stI, reach(shI, tx, ty), { h: 0.3 });
+  const D = -1.2, s = t - D;
+  const p = anim([
+    [0, { ...stI, x: cx + 5 * U, f: -1, w: 1 }], [2.2, { ...stI, f: -1, w: 1 }, 'l'], [2.4, { ...stI, f: -1 }], [2.8, stI],
+    [4.3 + D, K(IRON_REST()[0], bt - 0.14 * U)], [8.6 + D, K(IRON_REST()[0], bt - 0.14 * U)], [8.9 + D, stI],
+    [9.2 + D, K(cx + 1.62 * U, bt - 0.04 * U)], [9.4 + D, K(cx + 1.62 * U, bt - 0.04 * U)],
+    [10.0 + D, K(cx + 1.05 * U, F - 1.95 * U)], [10.2 + D, K(cx + 1.05 * U, F - 1.95 * U)], [10.5 + D, stI],
+    [10.8 + D, K(cx + 2.02 * U, bt - 0.06 * U)], [11.1 + D, K(cx + 1.62 * U, bt - 0.04 * U)],
+    [11.4 + D, K(IRON_REST()[0], bt - 0.14 * U)], [15.0 + D, K(IRON_REST()[0], bt - 0.14 * U)], [15.4 + D, stI],
+  ], t);
+  let ix = IRON_REST()[0], ironing = false;
+  if (s > 4.3 && s < 8.6) { ix = ironX(s, 4.3, 8.6); ironing = true; }
+  if (s > 11.4 && s < 15.0) { ix = ironX(s, 11.4, 15.0); ironing = true; }
+  if (ironing) { const r = reach(shI, ix, bt - 0.14 * U); p.ua1 = r.ua; p.la1 = r.la; p.h = 0.35; }
+
+  if (s < 9.4) flatCloth(cx + 1.4 * U, cx + 1.95 * U, bt, SHIRT_C, 1 - cl((s - 4.6) / 3.6), true);
+  hangingShirt(cx + 1.05 * U, F - 2.02 * U, s > 10.1);
+  if (s < 10.9) { ctx.save(); ctx.fillStyle = PANT_C; ctx.fillRect(cx + 1.88 * U, bt - 0.07 * U, 0.3 * U, 0.07 * U); propStyle(0.6); ctx.strokeRect(cx + 1.88 * U, bt - 0.07 * U, 0.3 * U, 0.07 * U); ctx.restore(); }
+  else flatCloth(cx + 1.4 * U, cx + 1.95 * U, bt, PANT_C, 1 - cl((s - 11.8) / 3.0), false);
+  const f = figure(p, now);
+  if (s > 9.4 && s < 10.1) { ctx.save(); ctx.fillStyle = SHIRT_C; ctx.fillRect(f.hand1[0] - 0.1 * U, f.hand1[1], 0.2 * U, 0.25 * U); ctx.restore(); }
+  iron(ix, ironing ? bt - 0.04 * U : IRON_REST()[1], true);
+  if (ironing) steam(ix, bt - 0.12 * U, now, 0.3);
+}
+
+/* ---- 9:45 get dressed ---- */
+function sceneWear(t, now) {
+  const { clock: ck } = bedroom();
+  clock(ck[0], ck[1], false, now);
+  board();
+  const bt = BT(), HX = cx + 1.45 * U, sy = SY();
+  const sh = shoulderOf(HX, sy, 0.04);
+  const st = P({ x: HX, y: sy, g: 1 });
+  const K = (base, tx, ty, ex = {}) => kr(base, reach(sh, tx, ty), ex);
+  const hold = { ...st, ua1: 0.5, la1: 0.9, ua2: 0.4, la2: 0.8 };
+  const pn = { pn: 1 }, both = { pn: 1, pf: 1 };
+  const waist = (base) => kr2(K(base, HX + 0.14 * U, sy - 0.04 * U), reach(sh, HX + 0.1 * U, sy - 0.02 * U));
+  const chest = (base, y) => kr2(K(base, HX + 0.14 * U, y), reach(sh, HX + 0.1 * U, y + 0.03 * U));
+  const dressed = { ...st, ...DRESS };
+  const p = anim([
+    [0, st], [0.4, K(st, cx + 1.65 * U, bt - 0.04 * U, { h: 0.3 })], [0.6, K(st, cx + 1.65 * U, bt - 0.04 * U, { h: 0.3 })],
+    [1.2, hold], [1.6, { ...hold, th1: 1.2, sh1: 0.25, h: 0.3 }], [2.2, { ...hold, th1: 1.2, sh1: 0.25, h: 0.3, ...pn }],
+    [2.6, { ...hold, ...pn }], [3.0, { ...hold, ...pn, th2: 1.2, sh2: 0.25, h: 0.3 }], [3.6, { ...hold, ...both, th2: 1.2, sh2: 0.25, h: 0.3 }],
+    [4.0, { ...hold, ...both }], [4.4, waist({ ...st, ...both })], [4.9, waist({ ...st, ...both })],
+    [5.4, K({ ...st, ...both }, cx + 1.05 * U, F - 1.95 * U)], [5.6, K({ ...st, ...both }, cx + 1.05 * U, F - 1.95 * U)],
+    [5.9, { ...st, ...both, ua1: 0.6, la1: 1.2 }],
+    [6.3, { ...st, ...both, ua1: -0.6, la1: -0.3, ua2: -0.5, la2: -0.2 }],
+    [7.0, { ...st, ...both, sht: 1, ua1: 0.3, la1: 0.5, ua2: 0.2, la2: 0.4 }],
+    [7.4, chest(dressed, sy - 0.55 * U)], [8.4, chest(dressed, sy - 0.15 * U)],
+    [8.8, chest(dressed, sy - 0.8 * U)], [9.2, dressed], [9.6, dressed],
+    ...walkOut(dressed, 9.6, HX),
+  ], t);
+  if (t > 7.4 && t < 8.4) { p.la1 += 0.1 * Math.sin(now * 12); p.la2 += 0.1 * Math.sin(now * 12 + 1); }
+  hangingShirt(cx + 1.05 * U, F - 2.02 * U, t < 5.5);
+  if (t < 0.6) flatCloth(cx + 1.4 * U, cx + 1.95 * U, bt, PANT_C, 0, false);
+  iron(IRON_REST()[0], IRON_REST()[1], false);
+  const f = figure(p, now);
+  if (t > 0.6 && t < 1.8) { ctx.save(); ctx.globalAlpha *= 1 - cl((t - 1.4) / 0.4); ctx.fillStyle = PANT_C; ctx.fillRect(f.hand1[0] - 0.06 * U, f.hand1[1], 0.12 * U, 0.55 * U); ctx.restore(); }
+  if (t > 5.5 && t < 6.6) { ctx.save(); ctx.globalAlpha *= 1 - cl((t - 6.2) / 0.4); ctx.fillStyle = SHIRT_C; ctx.fillRect(f.hand1[0] - 0.1 * U, f.hand1[1], 0.2 * U, 0.3 * U); ctx.restore(); }
+  if (t > 9.3 && t < 10.5) txt('ready!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 9.3) / 1.2) * 0.85);
+}
+
+/* ---- desk room (same as the laptop scene) ---- */
+function deskRoom(now) {
+  const DT = F - 0.81 * U;
+  windowView(cx - 2.0 * U, F - 2.7 * U, 1.0 * U, 1.1 * U, now, 1);
+  ctx.save(); propStyle();
+  L(cx - 0.4 * U, F - 0.47 * U, cx + 0.15 * U, F - 0.47 * U);
+  L(cx - 0.4 * U, F - 0.47 * U, cx - 0.4 * U, F - 1.35 * U);
+  L(cx - 0.35 * U, F - 0.47 * U, cx - 0.35 * U, F);
+  L(cx + 0.1 * U, F - 0.47 * U, cx + 0.1 * U, F);
+  ctx.strokeRect(cx + 0.1 * U, DT, 1.9 * U, 0.06 * U);
+  L(cx + 0.7 * U, DT + 0.06 * U, cx + 0.7 * U, F);
+  L(cx + 1.9 * U, DT + 0.06 * U, cx + 1.9 * U, F);
+  ctx.restore();
+  return DT;
+}
+function deskBag(DT, zip = 1) {
+  const x = cx + 1.45 * U, y = DT - 0.42 * U, w = 0.3 * U, h = 0.42 * U;
+  ctx.save(); ctx.fillStyle = 'rgba(45,45,52,1)'; propStyle(0.7);
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 0.06 * U); ctx.fill(); ctx.stroke();
+  ctx.strokeRect(x + 0.05 * U, y + 0.2 * U, w - 0.1 * U, 0.16 * U);
+  ctx.beginPath(); ctx.arc(x + w / 2, y, 0.05 * U, PI, 0); ctx.stroke();
+  ctx.fillStyle = 'rgba(220,220,220,1)';
+  ctx.beginPath(); ctx.arc(x + 0.04 * U + (w - 0.08 * U) * zip, y + 0.03 * U, 0.015 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/* ---- 9:50 pack laptop bag ---- */
+function scenePack(t, now) {
+  const DT = deskRoom(now);
+  const lid = 1.75 * (1 - ease(cl((t - 3.6) / 0.7)));
+  const hinge = [cx + 1.0 * U, DT - 0.03 * U];
+  const onScreen = cl(lid / 1.75 - 0.4);
+  const tip = [hinge[0] - 0.55 * U * Math.cos(lid), hinge[1] - 0.55 * U * Math.sin(lid)];
+  const seatX = cx - 0.1 * U, seatY = F - 0.5 * U, sy = SY();
+  const shS = shoulderOf(seatX, seatY, 0.1);
+  const standM = P({ x: cx - 0.3 * U, y: sy, g: 1, ...DRESS });
+  const sit = P({ x: seatX, y: seatY, t: 0.1, ...DRESS, ua1: 0.3, la1: 0.8, ua2: 0.25, la2: 0.75, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04 });
+  const BX = cx + 1.2 * U, shB = shoulderOf(BX, sy, 0.04);
+  const carry = P({ x: cx + 0.15 * U, y: sy, g: 1, fa: 1, ...DRESS, ua1: 0.35, la1: 1.9 });
+  const atBag = { ...carry, x: BX };
+  const bagTop = [cx + 1.6 * U, DT - 0.42 * U];
+  const KB = (tx, ty, ex = {}) => kr({ ...atBag, fa: 0 }, reach(shB, tx, ty), ex);
+  const withBag = P({ x: BX, y: sy, g: 1, ...DRESS, bag: 1 });
+  const p = anim([
+    [0, { ...standM, x: cx - 3.0 * U, w: 1 }], [2.2, { ...standM, w: 1 }, 'l'], [2.5, standM], [3.0, sit],
+    [3.6, kr(sit, reach(shS, cx + 0.75 * U, F - 1.2 * U), { h: 0.1 })], [4.3, kr(sit, reach(shS, cx + 0.45 * U, DT - 0.06 * U), { h: 0.2 })],
+    [4.9, kr(sit, reach(shS, cx + 0.72 * U, DT - 0.05 * U), { h: 0.25 })], [5.1, kr(sit, reach(shS, cx + 0.72 * U, DT - 0.05 * U), { h: 0.25 })],
+    [5.7, carry], [6.0, carry], [7.0, { ...atBag, w: 1 }, 'l'], [7.2, atBag],
+    [7.6, KB(bagTop[0] - 0.05 * U, bagTop[1] - 0.1 * U, { h: 0.3 })], [8.0, KB(bagTop[0] - 0.05 * U, bagTop[1] - 0.02 * U, { h: 0.3 })],
+    [8.2, KB(cx + 1.5 * U, bagTop[1], { h: 0.3 })], [8.8, KB(cx + 1.72 * U, bagTop[1], { h: 0.3 })],
+    [9.2, KB(bagTop[0], bagTop[1] - 0.04 * U, { h: 0.2 })], [9.6, { ...withBag, bag: 0.5, ua1: -0.7, la1: -1.0 }], [10.2, withBag],
+    ...walkOut(withBag, 10.2, BX),
+  ], t);
+  glow(tip[0] - 0.2 * U, (tip[1] + hinge[1]) / 2, 0.7 * U, '150,195,235', 0.05 * onScreen);
+  if (t < 5.1) {
+    ctx.save(); propStyle(0.85);
+    L(cx + 0.45 * U, hinge[1], hinge[0], hinge[1]);
+    if (onScreen > 0) { ctx.strokeStyle = 'rgba(195,215,235,0.85)'; ctx.shadowColor = 'rgba(150,195,235,0.5)'; ctx.shadowBlur = 3 * onScreen; }
+    ctx.lineWidth = U * 0.03; L(hinge[0], hinge[1], tip[0], tip[1]);
+    ctx.restore();
+  }
+  if (t < 9.4) deskBag(DT, t < 8.2 ? 0 : cl((t - 8.2) / 0.6));
+  const f = figure(p, now);
+  if (t >= 5.1 && t < 8.0) { // closed laptop in hand, then into the bag
+    const sink = cl((t - 7.6) / 0.4);
+    ctx.save(); ctx.globalAlpha *= 1 - sink; ctx.fillStyle = 'rgba(60,65,75,1)'; propStyle(0.85);
+    ctx.fillRect(f.hand1[0] - 0.08 * U, f.hand1[1] - 0.02 * U + sink * 0.2 * U, 0.5 * U, 0.04 * U);
+    ctx.strokeRect(f.hand1[0] - 0.08 * U, f.hand1[1] - 0.02 * U + sink * 0.2 * U, 0.5 * U, 0.04 * U);
+    ctx.restore();
+  }
+}
+
+/* ---- 9:55 shoes, lock the door ---- */
+function sceneDoor(t, now) {
+  const WX = cx + 0.9 * U, DH = 2.05 * U;
+  glow(cx + 2.3 * U, F - 1.3 * U, 2.2 * U, '255,205,130', 0.12);
+  ctx.save(); propStyle(0.3);
+  L(WX + 0.1 * U, F - 0.85 * U, cx + 3.6 * U, F - 0.85 * U);
+  for (let x = WX + 0.2 * U; x < cx + 3.6 * U; x += 0.15 * U) L(x, F - 0.85 * U, x, F);
+  ctx.restore();
+  ctx.save(); propStyle(0.7);
+  ctx.lineWidth *= 2; L(WX, F - DH, WX, F - 2.9 * U); ctx.lineWidth /= 2;
+  L(WX - 0.04 * U, F - DH, WX + 0.04 * U, F - DH);
+  ctx.strokeRect(cx - 2.15 * U, F - 0.7 * U, 0.6 * U, 0.7 * U); L(cx - 2.15 * U, F - 0.35 * U, cx - 1.55 * U, F - 0.35 * U);
+  ctx.strokeRect(cx - 1.2 * U, F - 0.5 * U, 0.4 * U, 0.05 * U);
+  L(cx - 1.15 * U, F - 0.45 * U, cx - 1.17 * U, F); L(cx - 0.85 * U, F - 0.45 * U, cx - 0.83 * U, F);
+  ctx.restore();
+  ctx.save(); ctx.fillStyle = 'rgba(200,200,210,0.6)';
+  [[-2.05, 0.38], [-1.85, 0.38], [-2.0, 0.03], [-1.78, 0.03]].forEach(([x, y]) => { ctx.beginPath(); ctx.ellipse(cx + x * U, F - y * U - 0.02 * U, 0.08 * U, 0.025 * U, 0, 0, PI * 2); ctx.fill(); });
+  ctx.restore();
+
+  const D = { ...DRESS, bag: 1 }, sy = SY();
+  const st0 = P({ x: cx - 1.0 * U, y: sy, g: 1, ...D });
+  const seat = P({ x: cx - 1.0 * U, y: F - 0.53 * U, t: 0.05, ...D, ua1: 0.35, la1: 0.9, ua2: 0.3, la2: 0.85, th1: PI / 2, sh1: 0.03, th2: PI / 2 - 0.08, sh2: -0.03 });
+  // foot pulled up close, body leans in, both hands solved (IK) onto the actual foot
+  const hipS = [cx - 1.0 * U, F - 0.53 * U], LT = 0.75, TH = 2.1, SHN = 0.4;
+  const foot = [hipS[0] + (Math.sin(TH) * 0.52 + Math.sin(SHN) * 0.5) * U, hipS[1] + (Math.cos(TH) * 0.52 + Math.cos(SHN) * 0.5) * U];
+  const shL = shoulderOf(hipS[0], hipS[1], LT);
+  const rf1 = reach(shL, foot[0] + 0.04 * U, foot[1]), rf2 = reach(shL, foot[0] - 0.03 * U, foot[1] - 0.02 * U);
+  const lean = { t: LT, h: 0.35, ua1: rf1.ua, la1: rf1.la, ua2: rf2.ua, la2: rf2.la };
+  const nearUp = { ...seat, ...lean, th1: TH, sh1: SHN };
+  const s1 = { ...seat, sho: 1 };
+  const farUp = { ...s1, ...lean, th2: TH, sh2: SHN };
+  const shod = { sho: 1, sho2: 1 };
+  const tie = { ...farUp, ...shod }; // ties laces with the foot still up
+  const stS = { ...st0, ...shod, x: cx - 0.9 * U };
+  const stDoor = { ...stS, x: cx + 0.5 * U };
+  const stOut = { ...stS, x: cx + 1.95 * U };
+  const outL = { ...stOut, f: -1 }, lockL = { ...stS, x: cx + 1.32 * U, f: -1 };
+  const rOpen = reachL(outL.x, sy, 0.04, WX + 0.75 * U, F - 1.0 * U);
+  const rShut = reachL(lockL.x, sy, 0.04, WX + 0.06 * U, F - 1.0 * U);
+  const p = anim([
+    [0, { ...st0, x: cx - 3.0 * U, w: 1 }], [1.8, { ...st0, w: 1 }, 'l'], [2.0, st0], [2.6, seat],
+    [3.0, nearUp], [3.7, { ...nearUp, sho: 1 }], [3.9, s1], [4.2, farUp], [4.9, { ...farUp, sho2: 1 }],
+    [5.1, tie], [5.9, tie], [6.4, { ...seat, ...shod }], [7.0, stS],
+    [8.4, { ...stDoor, w: 1 }, 'l'], [8.6, stDoor],
+    [8.9, kr(stDoor, reach(shoulderOf(stDoor.x, sy, 0.04), WX - 0.02 * U, F - 1.0 * U))], [9.3, stDoor],
+    [11.0, { ...stOut, w: 1 }, 'l'], [11.2, stOut], [11.8, outL],
+    [12.0, kr(outL, rOpen)], [12.8, kr(lockL, rShut)], [14.0, kr(lockL, rShut)], [14.3, lockL],
+    [14.8, { ...lockL, f: 1 }], [15.4, { ...lockL, f: 1, x: lockL.x + 0.6 * U, w: 1 }, 'l'],
+    [24, { ...lockL, f: 1, x: lockL.x + 14 * U, w: 1 }, 'l'],
+  ], t);
+  if (t > 5.1 && t < 5.9) { p.la1 += 0.15 * Math.sin(now * 14); p.la2 += 0.15 * Math.sin(now * 14 + 1.5); }
+  ctx.save(); ctx.fillStyle = 'rgba(70,45,30,1)'; propStyle(0.6);
+  if (t < 3.3) { ctx.beginPath(); ctx.ellipse(cx - 0.5 * U, F - 0.04 * U, 0.09 * U, 0.04 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke(); }
+  if (t < 4.5) { ctx.beginPath(); ctx.ellipse(cx - 0.3 * U, F - 0.04 * U, 0.09 * U, 0.04 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+  // door: edge-on when shut, swings outward to show its face
+  const dw = 0.75 * U * cl((t - 8.8) / 0.6) * (1 - cl((t - 12.0) / 0.8));
+  ctx.save(); ctx.fillStyle = 'rgba(90,62,40,0.95)'; propStyle(0.8);
+  if (dw < 0.06 * U) { ctx.fillRect(WX - 0.03 * U, F - DH, 0.06 * U, DH); ctx.strokeRect(WX - 0.03 * U, F - DH, 0.06 * U, DH); }
+  else { ctx.fillRect(WX, F - DH, dw, DH); ctx.strokeRect(WX, F - DH, dw, DH); }
+  ctx.fillStyle = 'rgba(230,200,120,1)';
+  ctx.beginPath(); ctx.arc(dw < 0.06 * U ? WX + 0.05 * U : WX + dw - 0.08 * U, F - 1.0 * U, 0.02 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+  figure(p, now);
+  if (t > 13.0 && t < 14.1) {
+    const k = (t > 13.2 ? cl((t - 13.2) / 0.6) : 0) * PI / 2;
+    ctx.save(); ctx.translate(WX + 0.07 * U, F - 1.0 * U); ctx.rotate(k);
+    ctx.strokeStyle = 'rgba(230,200,120,1)'; ctx.lineWidth = 2;
+    L(0, 0, 0.08 * U, 0); ctx.beginPath(); ctx.arc(0.11 * U, 0, 0.03 * U, 0, PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+  if (t > 13.8 && t < 15.0) txt('click', WX + 0.3 * U, F - 1.35 * U, TU * 0.13, Math.sin(PI * (t - 13.8) / 1.2) * 0.85);
+}
+
+/* ---- 10:00 cruiser bike ---- */
+function cruiser(B, spin) {
+  const y0 = F - 0.3 * U, r = 0.3 * U;
+  ctx.save(); propStyle(0.85);
+  for (const wx of [B, B + 1.3 * U]) {
+    ctx.beginPath(); ctx.arc(wx, y0, r, 0, PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(wx, y0, r * 0.72, 0, PI * 2); ctx.stroke();
+    for (let k = 0; k < 6; k++) { const a = spin + k * PI / 3; L(wx, y0, wx + Math.cos(a) * r * 0.72, y0 + Math.sin(a) * r * 0.72); }
+  }
+  L(B, y0, B + 0.35 * U, F - 0.62 * U); L(B, y0, B + 0.5 * U, F - 0.36 * U);
+  ctx.strokeRect(B + 0.45 * U, F - 0.52 * U, 0.35 * U, 0.22 * U);
+  L(B + 1.0 * U, F - 0.92 * U, B + 0.78 * U, F - 0.45 * U);
+  L(B + 1.0 * U, F - 0.95 * U, B + 1.3 * U, y0);
+  L(B + 1.0 * U, F - 0.95 * U, B + 0.95 * U, F - 1.2 * U); L(B + 0.95 * U, F - 1.2 * U, B + 0.78 * U, F - 1.22 * U);
+  ctx.lineWidth *= 2.2; L(B + 0.55 * U, F - 0.3 * U, B - 0.4 * U, F - 0.27 * U); ctx.lineWidth /= 2.2;
+  ctx.beginPath(); ctx.arc(B, y0, r * 1.12, PI * 1.05, PI * 1.75); ctx.stroke();
+  ctx.beginPath(); ctx.arc(B + 1.3 * U, y0, r * 1.12, PI * 1.2, PI * 1.85); ctx.stroke();
+  L(B + 0.92 * U, F - 0.36 * U, B + 1.02 * U, F - 0.36 * U);
+  ctx.beginPath(); ctx.arc(B + 1.08 * U, F - 0.97 * U, 0.06 * U, 0, PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(120,30,30,1)';
+  ctx.beginPath(); ctx.ellipse(B + 0.75 * U, F - 0.86 * U, 0.2 * U, 0.08 * U, -0.1, 0, PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(30,25,25,1)';
+  ctx.beginPath(); ctx.moveTo(B + 0.12 * U, F - 0.66 * U); ctx.quadraticCurveTo(B + 0.3 * U, F - 0.8 * U, B + 0.56 * U, F - 0.74 * U);
+  ctx.lineTo(B + 0.56 * U, F - 0.68 * U); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function helmetObj(x, y) {
+  ctx.save(); ctx.fillStyle = 'rgba(190,55,45,1)'; propStyle(0.8);
+  ctx.beginPath(); ctx.arc(x, y, 0.18 * U, PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+// Apartment: open stilt parking under the building, plinth with a ramp down to the road,
+// stairs from the first-floor corridor (where his flat is) down into the parking.
+const PL = 0.12;                 // plinth height (U)
+const STILT = 2.6;               // parking clear height (U), taller than him with helmet
+const PLX = () => cx + 2.0 * U, RAMPX = () => cx + 2.5 * U;
+const STX0 = () => cx - 4.6 * U, STX1 = () => cx - 2.4 * U; // stairs: top x, bottom x
+function groundLift(x) { // in U
+  const top = PL + STILT;
+  if (x <= STX0()) return top;
+  if (x < STX1()) return top - (top - PL) * (x - STX0()) / (STX1() - STX0());
+  if (x <= PLX()) return PL;
+  if (x >= RAMPX()) return 0;
+  return PL * (1 - (x - PLX()) / (RAMPX() - PLX()));
+}
+function scooter(x, a, base = F - PL * U) {
+  ctx.save(); propStyle(a);
+  ctx.beginPath(); ctx.arc(x, base - 0.17 * U, 0.17 * U, 0, PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(x + 0.75 * U, base - 0.17 * U, 0.17 * U, 0, PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 0.15 * U, base - 0.45 * U); ctx.lineTo(x + 0.35 * U, base - 0.5 * U);
+  ctx.lineTo(x + 0.55 * U, base - 0.25 * U); ctx.lineTo(x + 0.62 * U, base - 0.95 * U); ctx.lineTo(x + 0.5 * U, base - 0.95 * U); ctx.stroke();
+  ctx.restore();
+}
+function sceneBike(t, now) {
+  const gy = F - PL * U, slab = gy - STILT * U;
+  // outside: sun, lamp, tree, road
+  const sun = [cx + 2.9 * U, F - 3.9 * U];
+  glow(sun[0], sun[1], 1.4 * U, '255,205,100', 0.45);
+  ctx.save(); ctx.fillStyle = 'rgba(255,220,130,1)'; ctx.beginPath(); ctx.arc(sun[0], sun[1], 0.2 * U, 0, PI * 2); ctx.fill(); ctx.restore();
+  glow(cx + 2.6 * U, F - 1.2 * U, 2.2 * U, '255,205,130', 0.1);
+  ctx.save(); propStyle(0.4);
+  L(cx + 2.8 * U, F, cx + 2.8 * U, F - 2.6 * U); L(cx + 2.8 * U, F - 2.6 * U, cx + 2.5 * U, F - 2.6 * U);
+  L(cx + 3.6 * U, F, cx + 3.6 * U, F - 1.3 * U);
+  ctx.beginPath(); ctx.arc(cx + 3.6 * U, F - 1.7 * U, 0.5 * U, 0, PI * 2); ctx.stroke();
+  propStyle(0.25);
+  for (let x = cx + 2.6 * U; x < cx + 9 * U; x += 0.7 * U) L(x, F + 0.22 * U, x + 0.35 * U, F + 0.22 * U);
+  ctx.restore();
+
+  // apartment block: stilt parking + three floors above
+  ctx.save(); propStyle(0.5);
+  ctx.fillStyle = 'rgba(0,0,0,1)';
+  ctx.beginPath(); ctx.moveTo(cx - 7 * U, F); ctx.lineTo(cx - 7 * U, gy); ctx.lineTo(PLX(), gy); ctx.lineTo(RAMPX(), F); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.lineWidth *= 2; L(cx - 8 * U, slab, cx + 0.95 * U, slab); ctx.lineWidth /= 2;
+  ctx.strokeRect(cx - 8 * U, slab - 4.6 * U, 8.95 * U, 4.6 * U);
+  for (let fl = 0; fl < 2; fl++) {
+    const y = slab - (fl + 1) * 2.3 * U;
+    L(cx - 8 * U, y, cx + 0.95 * U, y);
+    for (let w = 0; w < 6; w++) ctx.strokeRect(cx + (-6.4 + w * 1.15) * U, y + 0.7 * U, 0.45 * U, 0.65 * U);
+  }
+  // pillars
+  ctx.fillStyle = 'rgba(0,0,0,1)';
+  for (const px of [-5.4, -2.05, -0.65, 0.83]) { ctx.fillRect(cx + px * U, slab, 0.12 * U, gy - slab); ctx.strokeRect(cx + px * U, slab, 0.12 * U, gy - slab); }
+  // stairs down from the first-floor corridor
+  propStyle(0.55);
+  ctx.beginPath(); ctx.moveTo(STX0(), slab);
+  const n = 10;
+  for (let i = 1; i <= n; i++) {
+    const x = STX0() + (STX1() - STX0()) * i / n, y = slab + (gy - slab) * i / n;
+    ctx.lineTo(x, y - (gy - slab) / n); ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  L(STX0(), slab - 0.8 * U, STX1(), gy - 0.8 * U); // handrail
+  L(STX1(), gy - 0.8 * U, STX1(), gy);
+  // gate post + open grill gate
+  ctx.strokeRect(cx + 1.55 * U, gy - 0.95 * U, 0.1 * U, 0.95 * U);
+  propStyle(0.3);
+  for (let x = cx + 1.25 * U; x < cx + 1.55 * U; x += 0.06 * U) L(x, gy - 0.85 * U, x, gy - 0.05 * U);
+  L(cx + 1.25 * U, gy - 0.85 * U, cx + 1.55 * U, gy - 0.85 * U);
+  ctx.restore();
+  txt('PARKING', cx - 1.35 * U, slab + 0.2 * U, TU * 0.11, 0.45);
+  glow(cx - 1.5 * U, F - 1.0 * U, 1.6 * U, '255,220,170', 0.04); // shaded parking
+  scooter(cx - 2.25 * U, 0.4); // a neighbour's scooter
+
+  const D = { ...DRESS, bag: 1, sho: 1, sho2: 1 };
+  const B0 = cx - 1.3 * U;                    // his cruiser, parked facing out
+  const stB = P({ x: B0 + 0.45 * U, y: gy - 1.02 * U, g: 1, ...D });
+  const sh = shoulderOf(stB.x, gy - 1.02 * U, 0.04);
+  const grip = [B0 + 0.8 * U, gy - 1.21 * U];
+  const rHel = reach(sh, B0 + 0.82 * U, grip[1] + 0.13 * U), rHead = reach(sh, stB.x + 0.05 * U, gy - 2.2 * U);
+  const hip = [B0 + 0.35 * U, gy - 0.76 * U];
+  const lg = legIK(hip[0], hip[1], B0 + 0.97 * U, gy - 0.38 * U);
+  const ra = reach(shoulderOf(hip[0], hip[1], -0.08), grip[0], grip[1]);
+  const ride = P({ x: hip[0], y: hip[1], t: -0.08, ...D, hel: 1, th1: lg.th, sh1: lg.sh, th2: lg.th - 0.05, sh2: lg.sh, ua1: ra.ua, la1: ra.la, ua2: ra.ua - 0.03, la2: ra.la });
+  const p = anim([
+    [0, { ...stB, x: cx - 5.8 * U, w: 1 }],
+    [1.2, { ...stB, x: STX0(), w: 1 }, 'l'],              // first-floor corridor
+    [3.4, { ...stB, x: STX1(), w: 1 }, 'l'],              // down the stairs
+    [4.6, { ...stB, w: 1 }, 'l'], [4.8, stB],              // to his bike
+    [5.1, kr(stB, rHel)], [5.3, kr(stB, rHel)], [5.7, kr(stB, rHead)], [6.1, kr(stB, rHead, { hel: 1 })], [6.4, { ...stB, hel: 1 }],
+    [7.2, ride],
+  ], t);
+
+  // ride: slow through the parking and gate, down the ramp, then speeds up on the road
+  let ox = 0;
+  if (t > 8.4) {
+    const u = t - 8.4;
+    ox = u < 3 ? 0.8 * U * u : 2.4 * U + 0.8 * U * (u - 3) + 0.55 * U * (u - 3) * (u - 3);
+  }
+  const B = B0 + ox;
+  const liftR = groundLift(B), liftF = groundLift(B + 1.3 * U);
+  const tilt = Math.atan2((liftR - liftF) * U, 1.3 * U);
+  if (t > 7.2) { p.x += ox; p.y += (PL - (liftR + liftF) / 2) * U; p.t += tilt; }
+  else p.gl = groundLift(p.x);
+
+  const vib = t > 7.6 ? Math.sin(now * 60) * 0.004 * U : 0;
+  ctx.save(); ctx.translate(B, F - 0.3 * U - liftR * U + vib); ctx.rotate(tilt); ctx.translate(-B, -(F - 0.3 * U));
+  cruiser(B, ox / (0.3 * U));
+  if (t < 5.2) helmetObj(B + 0.84 * U, F - 1.02 * U);
+  ctx.restore();
+  if (t > 7.6) {
+    ctx.save();
+    for (let i = 0; i < 6; i++) {
+      const k = (now * 1.5 + i / 6) % 1;
+      ctx.fillStyle = `rgba(200,200,200,${(1 - k) * 0.22})`;
+      ctx.beginPath(); ctx.arc(B - 0.45 * U - k * 0.6 * U, F - liftR * U - 0.3 * U - k * 0.15 * U, (0.04 + k * 0.1) * U, 0, PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  const f = figure(p, now);
+  if (t > 5.2 && t < 6.0) helmetObj(f.hand1[0], f.hand1[1]);
+  if (t > 7.6 && t < 8.9) txt('vroom!', B - 0.6 * U, F - 1.0 * U, TU * 0.15, Math.sin(PI * (t - 7.6) / 1.3) * 0.85);
+}
+
+/* ================= PART 3: commute + office (10:03 onwards) ================= */
+const OUTFIT = { ...DRESS, bag: 1, sho: 1, sho2: 1 };
+const hash01 = (k) => Math.abs(Math.sin(k * 127.1 + 311.7) * 43758.5453) % 1;
+// rider pose for a bike whose rear wheel is at B on ground gy
+function riderAt(B, gy, extra = {}) {
+  const hip = [B + 0.35 * U, gy - 0.76 * U];
+  const lg = legIK(hip[0], hip[1], B + 0.97 * U, gy - 0.38 * U);
+  const ra = reach(shoulderOf(hip[0], hip[1], -0.08), B + 0.8 * U, gy - 1.21 * U);
+  return P({ x: hip[0], y: hip[1], t: -0.08, ...OUTFIT, hel: 1, th1: lg.th, sh1: lg.sh, th2: lg.th - 0.05, sh2: lg.sh,
+    ua1: ra.ua, la1: ra.la, ua2: ra.ua - 0.03, la2: ra.la, ...extra });
+}
+function exhaustAt(B, now) {
+  ctx.save();
+  for (let i = 0; i < 6; i++) {
+    const k = (now * 1.5 + i / 6) % 1;
+    ctx.fillStyle = `rgba(200,200,200,${(1 - k) * 0.22})`;
+    ctx.beginPath(); ctx.arc(B - 0.45 * U - k * 0.6 * U, F - 0.3 * U - k * 0.15 * U, (0.04 + k * 0.1) * U, 0, PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+function sunAt(x, y, color = '255,215,120') {
+  glow(x, y, 1.4 * U, color, 0.45);
+  ctx.save(); ctx.fillStyle = `rgba(${color},1)`; ctx.beginPath(); ctx.arc(x, y, 0.2 * U, 0, PI * 2); ctx.fill(); ctx.restore();
+}
+// the office tower (same drawing on the ride and in the parking)
+function officeTower(x0, a = 0.5) {
+  const w = 4.5 * U, h = 7.5 * U;
+  ctx.save(); propStyle(a);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(x0, F - h, w, h); ctx.strokeRect(x0, F - h, w, h);
+  propStyle(a * 0.35);
+  for (let x = x0 + 0.45 * U; x < x0 + w; x += 0.45 * U) L(x, F - h, x, F - 0.3 * U);
+  for (let y = F - h + 0.6 * U; y < F - 0.3 * U; y += 0.6 * U) L(x0, y, x0 + w, y);
+  ctx.restore();
+  txt('SKYLINE TECH PARK', x0 + w / 2, F - h - 0.25 * U, TU * 0.13, a * 1.4);
+}
+
+/* ---- 10:03 ride to office ---- */
+function speedA(t) { // ground speed in U/s
+  if (t < 4) return 4; if (t < 5) return 4 * (5 - t); if (t < 8) return 0; if (t < 9) return 4 * (t - 8);
+  if (t < 14) return 4; if (t < 15) return 4 * (15 - t); return 0;
+}
+function distA(t) { let d = 0; for (let s = 0; s < t; s += 0.02) d += speedA(s) * 0.02; return d * U; }
+function sceneCommute(t, now) {
+  const d = distA(t), dStop = distA(5), dEnd = distA(15);
+  // background slows to a stop at the end while the bike keeps going and leaves the frame
+  const bo = t < 14 ? 0 : t < 15 ? 2 * U * (t - 14) * (t - 14) : 2 * U + 4 * U * (t - 15);
+  const B = cx - 0.6 * U + bo;
+  sunAt(cx + 3.2 * U, F - 4.3 * U);
+  // far city (parallax)
+  ctx.save(); propStyle(0.16);
+  const pf = 0.35, gap = 2.0 * U;
+  for (let k = Math.floor((d * pf - gap) / gap); k <= Math.ceil((d * pf + W + gap) / gap); k++) {
+    const x = k * gap - d * pf, h = (2.6 + hash01(k) * 3.2) * U;
+    ctx.strokeRect(x, F - h, gap * 0.8, h);
+    for (let y = F - h + 0.4 * U; y < F - 0.4 * U; y += 0.55 * U) L(x + 0.2 * U, y, x + gap * 0.6, y);
+  }
+  // near: street lamps, trees, road dashes
+  propStyle(0.35);
+  for (let k = Math.floor((d - 5 * U) / (5 * U)); k <= Math.ceil((d + W) / (5 * U)); k++) {
+    const x = k * 5 * U - d;
+    L(x, F, x, F - 2.4 * U); L(x, F - 2.4 * U, x + 0.3 * U, F - 2.4 * U);
+  }
+  for (let k = Math.floor((d - 4 * U) / (3.7 * U)); k <= Math.ceil((d + W) / (3.7 * U)); k++) {
+    const x = k * 3.7 * U + 1.3 * U - d;
+    L(x, F, x, F - 1.0 * U); ctx.beginPath(); ctx.arc(x, F - 1.35 * U, 0.4 * U, 0, PI * 2); ctx.stroke();
+  }
+  propStyle(0.25);
+  for (let k = Math.floor(d / (0.7 * U)) - 1; k <= Math.ceil((d + W) / (0.7 * U)); k++) {
+    const x = k * 0.7 * U - d; L(x, F + 0.22 * U, x + 0.35 * U, F + 0.22 * U);
+  }
+  ctx.restore();
+  // traffic signal where he stops (red, then green)
+  const sx = cx + 1.3 * U + dStop - d;
+  if (sx > -U && sx < W + U) {
+    ctx.save(); propStyle(0.6);
+    L(sx, F, sx, F - 2.3 * U);
+    ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(sx - 0.1 * U, F - 2.8 * U, 0.2 * U, 0.55 * U); ctx.strokeRect(sx - 0.1 * U, F - 2.8 * U, 0.2 * U, 0.55 * U);
+    const green = t > 7.7;
+    [[0.13, '255,70,60', !green], [0.27, '255,190,60', t > 7.4 && t < 7.7], [0.41, '80,230,120', green]].forEach(([dy, c, lit]) => {
+      ctx.fillStyle = `rgba(${c},${lit ? 1 : 0.15})`; ctx.shadowColor = `rgba(${c},1)`; ctx.shadowBlur = lit ? 10 : 0;
+      ctx.beginPath(); ctx.arc(sx, F - 2.8 * U + dy * U, 0.05 * U, 0, PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+  // the office tower comes into view
+  const tx = cx + 2.6 * U + (dEnd - d);
+  if (tx < W + U) officeTower(tx, 0.5);
+  cruiser(B, (d + bo) / (0.3 * U));
+  exhaustAt(B, now);
+  figure(riderAt(B, F), now);
+}
+
+/* ---- 10:20 office parking ---- */
+function sceneOfficeParking(t, now) {
+  officeTower(cx - 0.4 * U, 0.35);
+  sunAt(cx + 3.4 * U, F - 4.6 * U);
+  const BX = cx - 2.0 * U;
+  // guard booth + boom barrier
+  ctx.save(); propStyle(0.55);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(cx - 2.9 * U, F - 1.5 * U, 0.6 * U, 1.5 * U); ctx.strokeRect(cx - 2.9 * U, F - 1.5 * U, 0.6 * U, 1.5 * U);
+  ctx.strokeRect(cx - 2.8 * U, F - 1.3 * U, 0.4 * U, 0.35 * U);
+  ctx.strokeRect(BX - 0.06 * U, F - 0.95 * U, 0.12 * U, 0.95 * U);
+  ctx.restore();
+  const bOpen = cl((t - 2.6) / 0.6) * (1 - cl((t - 5.2) / 0.6));
+  const ang = -1.35 * bOpen, piv = [BX, F - 0.9 * U], end = [piv[0] + Math.cos(ang) * 1.5 * U, piv[1] + Math.sin(ang) * 1.5 * U];
+  ctx.save(); ctx.lineCap = 'butt'; ctx.lineWidth = U * 0.05;
+  ctx.strokeStyle = 'rgba(240,240,240,0.9)'; L(piv[0], piv[1], end[0], end[1]);
+  ctx.strokeStyle = 'rgba(220,50,40,0.95)'; ctx.setLineDash([U * 0.15, U * 0.15]); L(piv[0], piv[1], end[0], end[1]);
+  ctx.restore();
+  // two-wheeler parking with other vehicles
+  scooter(cx + 1.0 * U, 0.4, F); scooter(cx + 2.1 * U, 0.4, F);
+  ctx.save(); propStyle(0.5); L(cx + 0.3 * U, F, cx + 0.3 * U, F - 2.0 * U); ctx.strokeRect(cx + 0.05 * U, F - 2.4 * U, 0.5 * U, 0.4 * U); ctx.restore();
+  txt('P', cx + 0.3 * U, F - 2.2 * U, TU * 0.2, 0.8);
+  // guard waves
+  const gw = t > 2.3 && t < 3.6 ? 1 : 0;
+  ctx.save(); ctx.globalAlpha *= 0.45;
+  figure(P({ x: cx - 3.3 * U, y: SY(), g: 1, ua1: gw ? 2.7 : 0.08, la1: gw ? 3.1 + 0.25 * Math.sin(now * 8) : 0.15 }), now);
+  ctx.restore();
+
+  const Bstop = BX - 1.6 * U, Bpark = cx - 0.6 * U;
+  let B = Bpark;
+  if (t < 2.2) { const u = t / 2.2; B = Bstop - 2.4 * U * (1 - u) * (1 - u); }
+  else if (t < 3.4) B = Bstop;
+  else if (t < 6.0) B = Bstop + (Bpark - Bstop) * ease((t - 3.4) / 2.6);
+  const sy = SY();
+  const stand = P({ x: Bpark + 0.55 * U, y: sy, g: 1, ...OUTFIT, hel: 1 });
+  const sh = shoulderOf(stand.x, sy, 0.04);
+  const rHead = reach(sh, stand.x + 0.05 * U, F - 2.2 * U), rGrip = reach(sh, Bpark + 0.82 * U, F - 1.08 * U);
+  const off = { ...stand, hel: 0 };
+  const p = t < 6.6 ? riderAt(B, F) : anim([
+    [6.6, riderAt(Bpark, F)], [7.4, stand], [7.9, kr(stand, rHead)], [8.3, kr(off, rHead)],
+    [8.9, kr(off, rGrip)], [9.2, kr(off, rGrip)], [9.6, off],
+    ...walkOut(off, 9.6, stand.x),
+  ], t);
+  cruiser(B, (B - (Bstop - 2.4 * U)) / (0.3 * U));
+  if (t > 9.1) helmetObj(Bpark + 0.84 * U, F - 1.02 * U);
+  if (t < 6.3) exhaustAt(B, now);
+  const f = figure(p, now);
+  if (t > 8.3 && t < 9.1) helmetObj(f.hand1[0], f.hand1[1]);
+}
+
+/* ---- 10:22 office entrance, ID card ---- */
+function sceneOfficeGate(t, now) {
+  const WX = cx - 0.8 * U, TX = cx + 0.6 * U;
+  sunAt(cx - 3.0 * U, F - 4.4 * U);
+  glow(cx - 3.0 * U, F - 1.2 * U, 2.0 * U, '255,205,130', 0.1);
+  // facade, canopy, sign; lobby ceiling with lights
+  ctx.save(); propStyle(0.6);
+  ctx.lineWidth *= 2; L(WX, F - 2.2 * U, WX, F - 4.2 * U); ctx.lineWidth /= 2;
+  L(WX - 1.1 * U, F - 2.25 * U, WX, F - 2.25 * U);
+  propStyle(0.3); L(WX, F - 3.0 * U, cx + 5 * U, F - 3.0 * U);
+  ctx.restore();
+  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.55 * U, TU * 0.13, 0.75, 'right');
+  for (const lx of [cx + 0.6 * U, cx + 2.4 * U]) { glow(lx, F - 2.9 * U, 1.6 * U, '255,240,215', 0.08); ctx.save(); propStyle(0.5); L(lx - 0.3 * U, F - 2.98 * U, lx + 0.3 * U, F - 2.98 * U); ctx.restore(); }
+  // automatic glass door
+  const door = cl((t - 1.0) / 0.4) * (1 - cl((t - 2.8) / 0.4));
+  if (door < 1) {
+    ctx.save(); ctx.globalAlpha *= 1 - door; ctx.fillStyle = 'rgba(150,200,230,0.35)'; propStyle(0.6);
+    ctx.fillRect(WX - 0.03 * U, F - 2.2 * U, 0.06 * U, 2.2 * U); ctx.strokeRect(WX - 0.03 * U, F - 2.2 * U, 0.06 * U, 2.2 * U); ctx.restore();
+  }
+  // turnstile with card reader
+  const ok = t > 3.7 && t < 5.2;
+  ctx.save(); propStyle(0.7); ctx.fillStyle = 'rgba(40,40,45,1)';
+  ctx.fillRect(TX, F - 0.95 * U, 0.14 * U, 0.95 * U); ctx.strokeRect(TX, F - 0.95 * U, 0.14 * U, 0.95 * U);
+  ctx.fillStyle = ok ? 'rgba(80,230,120,1)' : 'rgba(255,80,60,0.9)'; ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 8;
+  ctx.fillRect(TX + 0.03 * U, F - 1.0 * U, 0.08 * U, 0.04 * U);
+  ctx.restore();
+  const armA = PI - (PI / 2) * cl((t - 3.9) / 0.3) * (1 - cl((t - 5.2) / 0.3));
+  ctx.save(); propStyle(0.8); ctx.lineWidth = U * 0.03;
+  L(TX, F - 0.82 * U, TX + Math.cos(armA) * 0.35 * U, F - 0.82 * U + Math.sin(armA) * 0.35 * U); ctx.restore();
+  // guard inside
+  ctx.save(); ctx.globalAlpha *= 0.45;
+  const g = figure(P({ x: cx + 2.0 * U, y: SY(), g: 1, f: -1, ua1: t > 4.4 && t < 5.4 ? 1.2 : 0.08, la1: t > 4.4 && t < 5.4 ? 2.2 : 0.15 }), now);
+  ctx.restore();
+  if (t > 4.5 && t < 6.0) txt('Good morning!', g.head[0], g.head[1] - 0.45 * U, TU * 0.13, Math.sin(PI * (t - 4.5) / 1.5) * 0.85);
+
+  const sy = SY(), st = P({ x: TX - 0.55 * U, y: sy, g: 1, ...OUTFIT });
+  const sh = shoulderOf(st.x, sy, 0.04);
+  const pocket = kr(st, reach(sh, st.x + 0.12 * U, sy + 0.05 * U));
+  const tap = kr(st, reach(sh, TX + 0.07 * U, F - 1.05 * U), { h: 0.25 });
+  const p = anim([
+    [0, { ...st, x: cx - 4.0 * U, w: 1 }], [2.6, { ...st, w: 1 }, 'l'], [2.8, st],
+    [3.1, pocket], [3.5, tap], [3.8, tap], [4.1, pocket], [4.4, st],
+    ...walkOut(st, 4.4, st.x),
+  ], t);
+  const f = figure(p, now);
+  if (t > 3.15 && t < 4.15) { // ID card
+    ctx.save(); ctx.fillStyle = 'rgba(245,245,245,1)'; ctx.fillRect(f.hand1[0] - 0.04 * U, f.hand1[1] - 0.07 * U, 0.09 * U, 0.12 * U);
+    ctx.fillStyle = 'rgba(70,130,220,1)'; ctx.fillRect(f.hand1[0] - 0.04 * U, f.hand1[1] - 0.07 * U, 0.09 * U, 0.03 * U); ctx.restore();
+  }
+  if (t > 3.7 && t < 4.5) txt('beep', TX + 0.07 * U, F - 1.3 * U, TU * 0.12, 0.9, 'center', '120,240,150');
+}
+
+/* ---- 10:24 lift to the 7th floor ---- */
+function sceneLift(t, now) {
+  const LX0 = cx + 0.6 * U, LX1 = cx + 1.5 * U, LT = F - 2.4 * U, mid = (LX0 + LX1) / 2;
+  const up = cl((t - 7.0) / 1.5); // lobby fades into the 7th floor while the doors are shut
+  ctx.save(); ctx.globalAlpha *= 1 - up; propStyle(0.5);
+  ctx.strokeRect(cx - 2.8 * U, F - 1.0 * U, 1.3 * U, 1.0 * U); L(cx - 2.9 * U, F - 1.0 * U, cx - 1.4 * U, F - 1.0 * U);
+  ctx.restore();
+  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TU * 0.12, 0.7 * (1 - up));
+  ctx.save(); ctx.globalAlpha *= up; propStyle(0.3);
+  ctx.strokeRect(cx - 3.2 * U, F - 2.3 * U, 2.0 * U, 2.3 * U);
+  for (let x = cx - 2.7 * U; x < cx - 1.2 * U; x += 0.5 * U) L(x, F - 2.3 * U, x, F);
+  ctx.restore();
+  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TU * 0.14, 0.8 * up);
+  for (const lx of [cx - 1.8 * U, cx + 1.0 * U]) glow(lx, F - 3.0 * U, 1.5 * U, '255,240,215', 0.08);
+  // lift interior, frame, indicator, call button
+  ctx.save(); ctx.fillStyle = 'rgba(28,26,24,1)'; ctx.fillRect(LX0, LT, LX1 - LX0, F - LT); ctx.restore();
+  glow(mid, LT + 0.3 * U, 0.8 * U, '255,240,210', 0.15);
+  let fl;
+  if (t < 2.3) fl = 5; else if (t < 4.0) fl = Math.round(5 - 5 * (t - 2.3) / 1.7);
+  else if (t < 6.3) fl = 0; else if (t < 9.0) fl = Math.round(7 * (t - 6.3) / 2.7); else fl = 7;
+  const moving = (t > 2.3 && t < 4.0) || (t > 6.3 && t < 9.0);
+  ctx.save(); propStyle(0.7);
+  ctx.strokeRect(LX0 - 0.05 * U, LT - 0.05 * U, LX1 - LX0 + 0.1 * U, F - LT + 0.05 * U);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(mid - 0.22 * U, LT - 0.36 * U, 0.44 * U, 0.24 * U); ctx.strokeRect(mid - 0.22 * U, LT - 0.36 * U, 0.44 * U, 0.24 * U);
+  const lit = t > 2.3 && t < 4.1;
+  ctx.fillStyle = lit ? 'rgba(255,170,60,1)' : 'rgba(255,255,255,0.4)'; ctx.shadowColor = 'rgba(255,170,60,1)'; ctx.shadowBlur = lit ? 10 : 0;
+  ctx.beginPath(); ctx.arc(LX0 - 0.25 * U, F - 1.15 * U, 0.035 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+  txt((fl === 0 ? 'G' : String(fl)) + (moving ? (t < 5 ? ' ▼' : ' ▲') : ''), mid, LT - 0.24 * U, TU * 0.13, 0.95, 'center', '255,180,80');
+  [[4.0, 'ding'], [9.0, 'ding']].forEach(([t0, s]) => { if (t > t0 && t < t0 + 0.9) txt(s, mid + 0.6 * U, LT - 0.3 * U, TU * 0.12, Math.sin(PI * (t - t0) / 0.9)); });
+  const open = cl((t - 4.1) / 0.5) * (1 - cl((t - 5.8) / 0.5)) + cl((t - 9.1) / 0.5) * (1 - cl((t - 12) / 0.5));
+
+  const sy = SY(), OUTX = LX0 - 0.45 * U, inX = mid - 0.1 * U, EXX = LX1 + 0.4 * U;
+  const st = P({ x: OUTX, y: sy, g: 1, ...OUTFIT });
+  const press = kr(st, reach(shoulderOf(OUTX, sy, 0.04), LX0 - 0.25 * U, F - 1.15 * U));
+  const p = anim([
+    [0, { ...st, x: cx - 4.0 * U, w: 1 }], [2.0, { ...st, w: 1 }, 'l'], [2.2, st],
+    [2.4, press], [2.7, st], [4.7, st],
+    [5.6, { ...st, x: inX, w: 1 }, 'l'], [5.7, { ...st, x: inX }], [9.7, { ...st, x: inX }],
+    [10.6, { ...st, x: EXX, w: 1 }, 'l'],
+    [19.6, { ...st, x: EXX + 14 * U, w: 1 }, 'l'],
+  ], t);
+  const k = p.x <= inX ? 1 - 0.1 * cl((p.x - OUTX) / (inX - OUTX)) : 1 - 0.1 * (1 - cl((p.x - inX) / (EXX - inX)));
+  const inside = p.x > LX0 - 0.05 * U && p.x < LX1 + 0.05 * U;
+  const man = () => { ctx.save(); ctx.translate(p.x, F); ctx.scale(k, k); ctx.translate(-p.x, -F); figure(p, now); ctx.restore(); };
+  const doors = () => {
+    ctx.save(); ctx.fillStyle = 'rgba(150,155,165,0.95)'; propStyle(0.7);
+    const lw = (mid - LX0) * (1 - open), rw = (LX1 - mid) * (1 - open);
+    if (lw > 1) { ctx.fillRect(LX0, LT, lw, F - LT); ctx.strokeRect(LX0, LT, lw, F - LT); }
+    if (rw > 1) { ctx.fillRect(LX1 - rw, LT, rw, F - LT); ctx.strokeRect(LX1 - rw, LT, rw, F - LT); }
+    ctx.restore();
+  };
+  if (inside) { man(); doors(); } else { doors(); man(); }
+}
+
+/* ---- 10:27 his desk, join the 10:30 meeting ---- */
+function bagAt(x, DT, zip = 1) {
+  const y = DT - 0.42 * U, w = 0.3 * U, h = 0.42 * U;
+  ctx.save(); ctx.fillStyle = 'rgba(45,45,52,1)'; propStyle(0.7);
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 0.06 * U); ctx.fill(); ctx.stroke();
+  ctx.strokeRect(x + 0.05 * U, y + 0.2 * U, w - 0.1 * U, 0.16 * U);
+  ctx.beginPath(); ctx.arc(x + w / 2, y, 0.05 * U, PI, 0); ctx.stroke();
+  ctx.fillStyle = 'rgba(220,220,220,1)';
+  ctx.beginPath(); ctx.arc(x + 0.04 * U + (w - 0.08 * U) * zip, y + 0.03 * U, 0.015 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+}
+function officeDesk(x0, x1, DT, monitor) {
+  ctx.save(); propStyle(0.5);
+  ctx.strokeRect(x0, DT, x1 - x0, 0.06 * U);
+  L(x0 + 0.6 * U, DT + 0.06 * U, x0 + 0.6 * U, F); L(x1 - 0.1 * U, DT + 0.06 * U, x1 - 0.1 * U, F);
+  if (monitor) { ctx.strokeRect(monitor - 0.28 * U, DT - 0.6 * U, 0.56 * U, 0.38 * U); L(monitor, DT - 0.22 * U, monitor, DT); }
+  ctx.restore();
+}
+function officeChair(x) {
+  ctx.save(); propStyle(0.55);
+  L(x - 0.3 * U, F - 0.47 * U, x + 0.25 * U, F - 0.47 * U);
+  L(x - 0.3 * U, F - 0.47 * U, x - 0.36 * U, F - 1.3 * U);
+  L(x, F - 0.47 * U, x, F - 0.12 * U);
+  L(x - 0.25 * U, F - 0.05 * U, x + 0.25 * U, F - 0.05 * U);
+  ctx.restore();
+}
+function seatedColleague(hipX, DT, now, ph) {
+  const sy = F - 0.5 * U, sh = shoulderOf(hipX, sy, 0.1);
+  const a = reach(sh, hipX + 0.62 * U, DT - 0.05 * U), b = reach(sh, hipX + 0.56 * U, DT - 0.05 * U);
+  const p = P({ x: hipX, y: sy, t: 0.1, h: 0.15, sht: 0.6, pn: 0.6, pf: 0.6, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04,
+    ua1: a.ua, la1: a.la + 0.07 * Math.sin(now * 13 + ph), ua2: b.ua, la2: b.la + 0.07 * Math.sin(now * 13 + ph + 1.6) });
+  officeChair(hipX + 0.05 * U);
+  ctx.save(); ctx.globalAlpha *= 0.4; figure(p, now); ctx.restore();
+}
+function sceneDesk(t, now) {
+  const DT = F - 0.81 * U;
+  // window wall with the city, ceiling lights
+  const W0 = cx - 4.4 * U, W1 = cx + 4.6 * U, WT = F - 3.0 * U, WB = F - 1.4 * U;
+  ctx.save(); ctx.beginPath(); ctx.rect(W0, WT, W1 - W0, WB - WT); ctx.clip();
+  const sky = ctx.createLinearGradient(0, WT, 0, WB);
+  sky.addColorStop(0, 'rgba(120,180,235,0.45)'); sky.addColorStop(1, 'rgba(255,215,150,0.3)');
+  ctx.fillStyle = sky; ctx.fillRect(W0, WT, W1 - W0, WB - WT);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  for (let k = 0; k < 14; k++) { const x = W0 + k * 0.7 * U, h = (0.4 + hash01(k + 40) * 1.0) * U; ctx.fillRect(x, WB - h, 0.55 * U, h); }
+  ctx.restore();
+  ctx.save(); propStyle(0.5); ctx.strokeRect(W0, WT, W1 - W0, WB - WT);
+  for (let x = W0 + 1.5 * U; x < W1; x += 1.5 * U) L(x, WT, x, WB);
+  propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U);
+  ctx.restore();
+  for (const lx of [cx - 2.6 * U, cx, cx + 2.6 * U]) { glow(lx, F - 3.2 * U, 1.6 * U, '255,240,215', 0.07); ctx.save(); propStyle(0.5); L(lx - 0.3 * U, F - 3.28 * U, lx + 0.3 * U, F - 3.28 * U); ctx.restore(); }
+  // colleagues at their desks
+  officeDesk(cx - 3.8 * U, cx - 2.0 * U, DT, cx - 2.7 * U);
+  seatedColleague(cx - 4.1 * U, DT, now, 0);
+  officeDesk(cx + 2.9 * U, cx + 4.6 * U, DT, cx + 3.9 * U);
+  seatedColleague(cx + 2.6 * U, DT, now, 2);
+  // his desk + chair
+  officeDesk(cx + 0.1 * U, cx + 2.0 * U, DT, 0);
+  officeChair(cx - 0.05 * U);
+
+  const sy = SY(), SX = cx + 0.35 * U;
+  const st = P({ x: SX, y: sy, g: 1, ...OUTFIT });
+  const stB = { ...st, bag: 0 };
+  const sh = shoulderOf(SX, sy, 0.04), shBend = shoulderOf(SX, sy, 0.6);
+  const K = (tx, ty, base = stB) => kr(base, reach(sh, tx, ty));
+  const seatX = cx - 0.1 * U, seatY = F - 0.5 * U, shS = shoulderOf(seatX, seatY, 0.1);
+  const sit = P({ x: seatX, y: seatY, t: 0.1, ...OUTFIT, bag: 0, ua1: 0.3, la1: 0.8, ua2: 0.25, la2: 0.75, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04 });
+  const ks = (tx, ty, ex = {}) => kr(sit, reach(shS, tx, ty), ex);
+  const phones = kr2(ks(cx + 0.1 * U, F - 1.45 * U), reach(shS, cx - 0.06 * U, F - 1.5 * U));
+  const type = kr2(ks(cx + 0.4 * U, DT - 0.05 * U, { h: 0.15 }), reach(shS, cx + 0.34 * U, DT - 0.05 * U));
+  const p = anim([
+    [0, { ...st, x: cx - 4.2 * U, w: 1 }], [2.6, { ...st, w: 1 }, 'l'], [2.8, st],
+    [3.1, { ...st, bag: 0.6, ua1: -0.7, la1: -1.0 }], [3.4, K(cx + 0.9 * U, DT - 0.45 * U)],
+    [3.6, K(cx + 0.8 * U, DT - 0.44 * U)], [4.0, K(cx + 1.0 * U, DT - 0.44 * U)],
+    [4.3, K(cx + 0.9 * U, DT - 0.5 * U)], [4.7, K(cx + 0.85 * U, DT - 0.9 * U)],
+    [5.3, kr({ ...stB, t: 0.6, h: 0.3 }, reach(shBend, cx + 0.42 * U, DT - 0.04 * U))], [5.7, stB],
+    [6.4, sit],
+    [6.9, ks(cx + 0.15 * U, DT - 0.06 * U, { h: 0.2 })], [7.5, ks(cx + 0.45 * U, F - 1.2 * U, { h: 0.1 })],
+    [8.0, phones], [8.5, phones], [8.9, type], [9.6, type],
+  ], t);
+  if (t > 8.9 && t < 9.6 || t > 12.4) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
+  if (t > 10.4 && t < 12.4) p.h = 0.05 + 0.04 * Math.sin(now * 6); // talking
+
+  // bag + laptop
+  if (t > 3.3) bagAt(cx + 0.75 * U, DT, t < 3.6 ? 1 : 1 - cl((t - 3.6) / 0.4));
+  const lid = 1.75 * ease(cl((t - 7.0) / 0.6));
+  const hinge = [cx + 0.7 * U, DT - 0.03 * U];
+  const tip = [hinge[0] - 0.55 * U * Math.cos(lid), hinge[1] - 0.55 * U * Math.sin(lid)];
+  const on = cl((t - 7.8) / 0.5);
+  glow((hinge[0] + tip[0]) / 2 - 0.2 * U, (hinge[1] + tip[1]) / 2, 0.8 * U, '150,195,235', 0.08 * on);
+  if (t > 5.4) {
+    ctx.save(); propStyle(0.85);
+    L(cx + 0.15 * U, hinge[1], hinge[0], hinge[1]);
+    if (on > 0) { ctx.strokeStyle = 'rgba(195,215,235,0.9)'; ctx.shadowColor = 'rgba(150,195,235,0.6)'; ctx.shadowBlur = 4 * on; }
+    ctx.lineWidth = U * 0.03; L(hinge[0], hinge[1], tip[0], tip[1]);
+    ctx.restore();
+  }
+  const f = figure(p, now);
+  if (t > 4.3 && t < 5.4) { // laptop coming out of the bag
+    ctx.save(); ctx.fillStyle = 'rgba(60,65,75,1)'; propStyle(0.85);
+    ctx.fillRect(f.hand1[0] - 0.25 * U, f.hand1[1] - 0.02 * U, 0.5 * U, 0.04 * U); ctx.strokeRect(f.hand1[0] - 0.25 * U, f.hand1[1] - 0.02 * U, 0.5 * U, 0.04 * U);
+    ctx.restore();
+  }
+  if (t > 8.3) { // headphones
+    const [hx, hy] = f.head, r = 0.14 * U;
+    ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.035;
+    ctx.beginPath(); ctx.arc(hx, hy, r * 1.3, PI * 1.05, PI * 1.95); ctx.stroke();
+    ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(hx - 0.02 * U, hy + 0.02 * U, 0.05 * U, 0.07 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // meeting window on the laptop screen
+  if (t > 7.8) {
+    const pw = 2.4 * TU, ph = 1.7 * TU, px = cx + 1.25 * U, py = DT - ph - 1.0 * U;
+    ctx.save(); ctx.globalAlpha *= cl((t - 7.8) / 0.5);
+    ctx.fillStyle = 'rgba(10,20,35,0.88)'; ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill(); ctx.stroke();
+    ctx.font = `500 ${Math.round(TU * 0.14)}px system-ui, "Segoe UI", sans-serif`; ctx.textBaseline = 'middle'; ctx.fillStyle = '#bfe3ff';
+    if (t < 9.6) {
+      ctx.fillText('Daily Standup · 10:30', px + 0.15 * TU, py + 0.25 * TU);
+      ctx.font = `300 ${Math.round(TU * 0.12)}px system-ui, "Segoe UI", sans-serif`; ctx.fillStyle = '#fff';
+      ctx.fillText('Boss, Riya, Arjun are waiting…', px + 0.15 * TU, py + 0.55 * TU);
+      const press = t > 9.2;
+      ctx.fillStyle = press ? 'rgba(60,200,110,1)' : 'rgba(40,150,85,1)';
+      ctx.beginPath(); ctx.roundRect(px + 0.15 * TU, py + 0.85 * TU, 0.8 * TU, 0.32 * TU, 6); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText('Join', px + 0.38 * TU, py + 1.01 * TU);
+    } else {
+      ctx.fillStyle = 'rgba(255,80,70,1)'; ctx.beginPath(); ctx.arc(px + 0.2 * TU, py + 0.22 * TU, 0.05 * TU, 0, PI * 2); ctx.fill();
+      ctx.fillStyle = '#bfe3ff'; ctx.fillText('Daily Standup · live', px + 0.32 * TU, py + 0.22 * TU);
+      const names = ['Boss', 'Riya', 'Arjun', 'You'];
+      const speaking = t < 10.4 ? 0 : t < 12.4 ? 3 : 1 + Math.floor(now / 3) % 2;
+      names.forEach((n, i) => {
+        const tx = px + 0.12 * TU + (i % 2) * 1.12 * TU, ty = py + 0.42 * TU + Math.floor(i / 2) * 0.62 * TU;
+        ctx.fillStyle = 'rgba(30,45,65,1)'; ctx.strokeStyle = i === speaking ? 'rgba(80,230,120,0.9)' : 'rgba(140,200,255,0.3)'; ctx.lineWidth = i === speaking ? 2 : 1;
+        ctx.beginPath(); ctx.roundRect(tx, ty, 1.04 * TU, 0.55 * TU, 5); ctx.fill(); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.arc(tx + 0.52 * TU, ty + 0.22 * TU, 0.09 * TU, 0, PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(tx + 0.52 * TU, ty + 0.55 * TU, 0.2 * TU, PI * 1.15, PI * 1.85); ctx.stroke();
+        ctx.font = `300 ${Math.round(TU * 0.1)}px system-ui, "Segoe UI", sans-serif`; ctx.fillStyle = '#fff';
+        ctx.fillText(n, tx + 0.06 * TU, ty + 0.47 * TU);
+      });
+    }
+    ctx.restore();
+  }
+  if (t > 10.4 && t < 12.4) txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 10.4) / 2.0) * 0.9);
+}
+
+/* ---------- scroll + loop ---------- */
+const cap = document.getElementById('cap');
+const dots = document.getElementById('dots');
+const hint = document.getElementById('hint');
+scenes.forEach((s, i) => {
+  document.body.appendChild(document.createElement('section')); // one scroll step per scene
+  const b = document.createElement('button');
+  b.title = s.title;
+  b.onclick = () => scrollTo({ top: i * innerHeight, behavior: 'smooth' });
+  dots.appendChild(b);
+});
+// top-left clock: runs with the story; a » mark shows when time is fast-forwarding
+const timeEl = cap.querySelector('.time');
+let lastTxt = '';
+function showTime(t) {
+  const rate = (storyTime(cur, t + 0.25) - storyTime(cur, t)) / 0.25; // story seconds per real second
+  const txt = fmtTime(storySec) + (rate > 20 ? '  »' : '');
+  if (txt !== lastTxt) { timeEl.textContent = txt; lastTxt = txt; }
+}
+let cur = -1, start = performance.now();
+function setScene(i) {
+  cur = i; start = performance.now();
+  storySec = storyTime(i, 0); showTime(0);
+  cap.querySelector('.title').textContent = scenes[i].title;
+  cap.classList.remove('show'); void cap.offsetWidth; cap.classList.add('show');
+  [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
+  hint.style.opacity = i === scenes.length - 1 ? 0 : 1;
+}
+addEventListener('scroll', () => {
+  const i = Math.max(0, Math.min(scenes.length - 1, Math.round(scrollY / innerHeight)));
+  if (i !== cur) setScene(i);
+});
+canvas.addEventListener('click', () => setScene(cur)); // replay
+setScene(0);
+
+function frame(ms) {
+  const now = ms / 1000, t = (ms - start) / 1000;
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  ctx.globalAlpha = cl(t / 0.6);
+  roomLight();
+  floor();
+  storySec = storyTime(cur, t); showTime(t);
+  scenes[cur].draw(t, now);
+  ctx.globalAlpha = 1;
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
