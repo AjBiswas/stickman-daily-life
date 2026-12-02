@@ -1655,7 +1655,30 @@ function sceneBike(t, now) {
     }
     ctx.restore();
   }
-  GROUNDFN = t > 7.2 ? null : stairSurface;
+  // smooth stair descent: hip glides down the slope, feet alternate tread by tread (IK legs)
+  let onStairs = false;
+  const sP0 = (p.x - STX0()) / ((STX1() - STX0()) / 10); // hip position in treads
+  if (t < 5 && sP0 > 0 && sP0 < 11) { // one extra tread so both feet are on the floor before normal walking resumes
+    onStairs = true;
+    const n = 10, w = (STX1() - STX0()) / n, rise = (gy - slab) / n;
+    const sP = sP0;
+    const tread = (j) => j < 0 ? [STX0() + (j + 0.5) * w, slab] : j >= n ? [STX0() + (j + 0.5) * w, gy] : [STX0() + (j + 0.5) * w, slab + j * rise];
+    const footAt = (o) => {                                // o = 0 / 1: which treads this foot uses
+      const q = (sP + 1 - o) / 2, m = Math.floor(q), fr = q - m;
+      const from = tread(2 * (m - 1) + o), to = tread(2 * m + o);
+      if (fr >= 0.5) return to;
+      const u = ease(fr / 0.5);
+      return [from[0] + (to[0] - from[0]) * u, from[1] + (to[1] - from[1]) * u - Math.sin(PI * u) * 0.12 * U];
+    };
+    const a = footAt(0), b = footAt(1);
+    const hipH = 0.98 - 0.12 * cl(Math.min(sP, n + 1 - sP) / 1.5); // eases in/out of the flat-floor walk
+    const hx = STX0() + sP * w, hy = (a[1] + b[1]) / 2 - hipH * U;
+    const la = legIK(hx, hy, a[0] - 0.06 * U, a[1]), lb = legIK(hx, hy, b[0] - 0.06 * U, b[1]);
+    const ph = sP * PI / 2;
+    Object.assign(p, { x: hx, y: hy, g: 0, w: 0, th1: la.th, sh1: la.sh, th2: lb.th, sh2: lb.sh,
+      ua1: 0.08 - 0.25 * Math.sin(ph), la1: 0.2 - 0.15 * Math.sin(ph), ua2: -0.05 + 0.25 * Math.sin(ph), la2: 0.1 + 0.15 * Math.sin(ph), h: 0.25 });
+  }
+  GROUNDFN = null; // stairs are walked with IK above; flat floors use gl
   const f = figure(p, now);
   GROUNDFN = null;
   if (t > 5.2 && t < 6.0) helmetObj(f.hand1[0], f.hand1[1]);
