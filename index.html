@@ -2950,7 +2950,7 @@ function playMusic() {
   playing = name;
   const a = track(name);
   a.play().catch(() => {});
-  fadeTo(a, 0.55, 1200);
+  fadeTo(a, 0.38, 1200); // gentle background level
   if (oldName) { const o = audios[oldName]; fadeTo(o, 0, 1200, () => { if (playing !== oldName) o.pause(); }); }
 }
 const sndBtn = document.getElementById('snd');
