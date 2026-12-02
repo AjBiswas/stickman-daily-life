@@ -2639,15 +2639,62 @@ function sceneMeetFriend(t, now) {
 
 /* ---- 1:08 PM canteen: queue, order, UPI payment, bill ---- */
 function canteenBg(now) {
+  // full-height glass wall looking out over the tech park campus (same in all canteen scenes)
+  const G0 = cx - 5.5 * U, G1 = cx + 5.5 * U, GT = F - 3.2 * U;
+  ctx.save(); ctx.beginPath(); ctx.rect(G0, GT, G1 - G0, F - GT); ctx.clip();
+  const sky = ctx.createLinearGradient(0, GT, 0, F);
+  sky.addColorStop(0, 'rgba(110,175,235,0.55)'); sky.addColorStop(0.7, 'rgba(200,220,235,0.35)'); sky.addColorStop(1, 'rgba(230,225,200,0.3)');
+  ctx.fillStyle = sky; ctx.fillRect(G0, GT, G1 - G0, F - GT);
+  glow(cx + 2.4 * U, GT + 0.5 * U, 1.3 * U, '255,240,190', 0.55);
+  ctx.fillStyle = 'rgba(255,245,210,1)'; ctx.beginPath(); ctx.arc(cx + 2.4 * U, GT + 0.5 * U, 0.17 * U, 0, PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  for (let i = 0; i < 3; i++) {
+    const x = G0 + ((i * 3.7 * U + now * U * 0.08 * (i + 1)) % (G1 - G0 + 2 * U)) - U;
+    ctx.beginPath(); ctx.ellipse(x, GT + (0.5 + i * 0.35) * U, (0.45 - i * 0.08) * U, 0.12 * U, 0, 0, PI * 2); ctx.fill();
+  }
+  // campus buildings: the Skyline tower and B-Wing among others
+  const towers = [[-5.2, 1.0, 1.7], [-3.9, 1.3, 2.7, 'SKYLINE'], [-2.3, 1.0, 1.9], [-1.0, 1.4, 1.4], [0.6, 1.1, 2.1], [2.0, 1.2, 1.6], [3.4, 1.4, 2.3, 'B-WING'], [5.0, 1.0, 1.8]];
+  for (const [x, w, h, name] of towers) {
+    const bx = cx + x * U, by = F - 0.55 * U - h * U;
+    ctx.fillStyle = 'rgba(25,30,40,0.85)'; ctx.fillRect(bx, by, w * U, h * U);
+    ctx.strokeStyle = 'rgba(200,220,240,0.25)'; ctx.lineWidth = 1;
+    for (let gx = bx + 0.2 * U; gx < bx + w * U; gx += 0.2 * U) L(gx, by + 0.1 * U, gx, F - 0.6 * U);
+    for (let gy = by + 0.25 * U; gy < F - 0.6 * U; gy += 0.25 * U) L(bx, gy, bx + w * U, gy);
+    if (name) txt(name, bx + w * U / 2, by - 0.12 * U, TU * 0.08, 0.55);
+  }
+  // lawn, walkway, trees, a few people walking outside
+  ctx.fillStyle = 'rgba(80,130,75,0.5)'; ctx.fillRect(G0, F - 0.55 * U, G1 - G0, 0.55 * U);
+  ctx.fillStyle = 'rgba(220,215,200,0.3)'; ctx.fillRect(G0, F - 0.28 * U, G1 - G0, 0.08 * U);
+  for (let k = 0; k < 6; k++) {
+    const x = G0 + 0.9 * U + k * 1.9 * U;
+    ctx.strokeStyle = 'rgba(90,70,50,0.9)'; ctx.lineWidth = U * 0.05; L(x, F - 0.5 * U, x, F - 0.95 * U);
+    ctx.fillStyle = 'rgba(55,105,60,0.9)'; ctx.beginPath(); ctx.arc(x, F - 1.15 * U, 0.32 * U, 0, PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 4; i++) {
+    const dir = i % 2 ? -1 : 1, span = G1 - G0;
+    const x = G0 + (((i * 2.9 * U + dir * now * U * 0.35) % span) + span) % span, y = F - 0.24 * U, s = 0.06 * U;
+    ctx.beginPath(); ctx.arc(x, y - 4.2 * s, s * 0.7, 0, PI * 2); ctx.stroke();
+    L(x, y - 3.5 * s, x, y - 1.6 * s); L(x, y - 1.6 * s, x - s * Math.sin(now * 6 + i), y); L(x, y - 1.6 * s, x + s * Math.sin(now * 6 + i), y);
+  }
+  ctx.restore();
+  // glass frame, mullions, soft reflections
+  ctx.save(); propStyle(0.45);
+  ctx.strokeRect(G0, GT, G1 - G0, F - GT);
+  for (let x = G0 + 1.4 * U; x < G1; x += 1.4 * U) L(x, GT, x, F);
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = U * 0.12;
+  for (let x = G0 + 0.5 * U; x < G1; x += 2.8 * U) L(x, F - 0.2 * U, x + 0.9 * U, GT + 0.3 * U);
+  ctx.restore();
   for (const lx of [cx - 2.0 * U, cx + 0.5 * U, cx + 3.0 * U]) glow(lx, F - 3.1 * U, 1.6 * U, '255,235,200', 0.08);
   ctx.save(); propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U); ctx.restore();
-  txt('CANTEEN', cx - 2.6 * U, F - 2.9 * U, TU * 0.14, 0.7);
+  txt('CANTEEN', cx - 4.6 * U, F - 3.45 * U, TU * 0.14, 0.7);
 }
 function sceneCanteenBill(t, now) {
   canteenBg(now);
   const top = F - 1.05 * U, sy = SY();
   // menu board, billing counter, QR stand, register, cashier
   ctx.save(); propStyle(0.55);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(cx + 1.3 * U, F - 3.0 * U, 1.6 * U, 0.9 * U); ctx.fillRect(cx + 1.45 * U, top, 1.3 * U, F - top); // solid board + counter in front of the glass
   ctx.strokeRect(cx + 1.3 * U, F - 3.0 * U, 1.6 * U, 0.9 * U);
   ctx.strokeRect(cx + 1.45 * U, top, 1.3 * U, F - top);
   ctx.strokeRect(cx + 2.2 * U, top - 0.3 * U, 0.35 * U, 0.3 * U);
@@ -2707,6 +2754,7 @@ function sceneFoodCounter(t, now) {
   canteenBg(now);
   const top = F - 1.0 * U, sy = SY();
   ctx.save(); propStyle(0.55);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(cx - 1.2 * U, top, 3.4 * U, F - top); // solid counter in front of the glass
   ctx.strokeRect(cx - 1.2 * U, top, 3.4 * U, F - top);
   L(cx - 1.2 * U, top - 0.55 * U, cx + 2.2 * U, top - 0.55 * U); // sneeze guard
   ctx.restore();
@@ -2792,7 +2840,6 @@ function sceneFoodCounter(t, now) {
 function sceneLunch(t, now) {
   canteenBg(now);
   const DT = F - 0.81 * U, sy = SY();
-  windowView(cx - 3.6 * U, F - 2.7 * U, 1.4 * U, 1.0 * U, now, 1);
   ctx.save(); propStyle(0.55);
   ctx.strokeRect(cx - 0.6 * U, DT, 1.2 * U, 0.06 * U); L(cx - 0.5 * U, DT + 0.06 * U, cx - 0.5 * U, F); L(cx + 0.5 * U, DT + 0.06 * U, cx + 0.5 * U, F);
   L(cx - 1.35 * U, F - 0.47 * U, cx - 0.8 * U, F - 0.47 * U); L(cx - 1.35 * U, F - 0.47 * U, cx - 1.35 * U, F - 1.3 * U); L(cx - 1.3 * U, F - 0.47 * U, cx - 1.3 * U, F); L(cx - 0.85 * U, F - 0.47 * U, cx - 0.85 * U, F);
