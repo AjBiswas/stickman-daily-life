@@ -28,7 +28,7 @@
 <canvas id="c"></canvas>
 <div id="cap"><div class="time"></div><div class="title"></div></div>
 <nav id="dots"></nav>
-<button id="snd" aria-label="Music on or off">🔇 Music</button>
+<button id="snd" class="on" aria-label="Music on or off">🔊 Music</button>
 <div id="hint">SCROLL ↓</div>
 
 
@@ -2914,7 +2914,7 @@ const MUSIC = ['morning', 'morning', 'home', 'home', 'work', 'ready', 'ready', '
   'leave', 'leave', 'leave', 'ride', 'ride', 'work', 'work', 'work', 'work', 'coffee', 'work',
   'lunch', 'lunch', 'lunch', 'lunch', 'lunch'];
 const audios = {};
-let soundOn = false, playing = null;
+let soundOn = true, playing = null; // on by default; browsers may wait for the first tap
 function track(name) {
   if (!audios[name]) { const a = new Audio('music/' + name + '.mp3'); a.loop = true; a.preload = 'auto'; a.volume = 0; audios[name] = a; }
   return audios[name];
@@ -2940,7 +2940,9 @@ function playMusic() {
   if (oldName) { const o = audios[oldName]; fadeTo(o, 0, 1200, () => { if (playing !== oldName) o.pause(); }); }
 }
 const sndBtn = document.getElementById('snd');
+const blocked = () => !playing || !audios[playing] || audios[playing].paused;
 sndBtn.addEventListener('click', () => {
+  if (soundOn && blocked()) { playing = null; playMusic(); return; } // first tap starts it instead of muting
   soundOn = !soundOn;
   sndBtn.textContent = soundOn ? '🔊 Music' : '🔇 Music';
   sndBtn.classList.toggle('on', soundOn);
@@ -2966,6 +2968,11 @@ addEventListener('scroll', () => {
 });
 canvas.addEventListener('click', () => setScene(cur)); // replay
 setScene(0);
+// autoplay with sound needs a user gesture in most browsers: start on the first tap/click/key
+['pointerdown', 'touchend', 'keydown'].forEach((ev) => addEventListener(ev, (e) => {
+  if (e.target === sndBtn) return;
+  if (soundOn && blocked()) { playing = null; playMusic(); }
+}, { passive: true }));
 
 let lastMs = 0;
 function frame(ms) {
