@@ -2732,7 +2732,8 @@ function sceneFoodCounter(t, now) {
     [0, { ...me, x: cx - 4.0 * U, w: 1, ...CARRY }], [2.2, { ...me, x: cx - 1.4 * U, w: 1, ...CARRY }, 'l'], [2.4, { ...me, x: cx - 1.4 * U, ...CARRY }],
     [2.7, pickMe], [2.9, pickMe], [3.2, { ...me, x: cx - 1.4 * U, ...plateHold }],
     [4.0, { ...me, ...plateHold, w: 1 }, 'l'], [4.2, { ...me, ...plateHold }], [4.5, giveBill], [4.8, giveBill], [5.0, { ...me, ...plateHold }],
-    [11.0, { ...me, ...plateHold }], ...walkOut({ ...me, ...plateHold }, 11.0, HX),
+    [7.5, { ...me, ...plateHold }], [8.3, { ...me, ...plateHold, x: HX + 1.8 * U, w: 1 }, 'l'], [8.5, { ...me, ...plateHold, x: HX + 1.8 * U }], // moves along, waits for her
+    [11.0, { ...me, ...plateHold, x: HX + 1.8 * U }], ...walkOut({ ...me, ...plateHold, x: HX + 1.8 * U }, 11.0, HX + 1.8 * U),
   ], t);
   const her = P({ x: GXp, y: sy, g: 1, ...DRESSED });
   const pickHer = kr({ ...her, x: cx - 1.4 * U }, reach(shoulderOf(cx - 1.4 * U, sy, 0.04), cx - 1.08 * U, top - 0.05 * U), { h: 0.3 });
@@ -2740,10 +2741,11 @@ function sceneFoodCounter(t, now) {
     [0, { ...her, x: cx - 4.8 * U, w: 1 }], [3.4, { ...her, x: cx - 1.4 * U, w: 1 }, 'l'], [3.6, { ...her, x: cx - 1.4 * U }],
     [3.9, pickHer], [4.1, pickHer], [4.4, { ...her, x: cx - 1.4 * U, ...plateHold }],
     [5.4, { ...her, ...plateHold, w: 1 }, 'l'], [5.6, { ...her, ...plateHold }],
-    [11.0, { ...her, ...plateHold }], ...walkOut({ ...her, ...plateHold }, 11.0, GXp),
+    [7.6, { ...her, ...plateHold }], [8.3, { ...her, ...plateHold, x: HX, w: 1 }, 'l'], [8.5, { ...her, ...plateHold, x: HX }], // steps up to the server
+    [11.0, { ...her, ...plateHold, x: HX }], ...walkOut({ ...her, ...plateHold, x: HX }, 11.0, HX),
   ], t);
   // server behind the counter with a ladle, moves along to serve her plate
-  const SXs = t < 8.0 ? cx + 1.9 * U : cx + 1.9 * U - 0.5 * U * ease(cl((t - 8.0) / 0.5));
+  const SXs = cx + 1.9 * U; // server stays at his station
   const myPlate = (fr) => [fr.hand1[0] + 0.13 * U, fr.hand1[1] + 0.02 * U];
   const g = friend(q, now, LUNCH_FRIEND);
   const f = figure(p, now);
