@@ -18,6 +18,9 @@
   #dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: transparent; padding: 0; cursor: pointer; }
   #dots button.on { background: #fff; }
   @media (max-width: 600px) { #dots { display: none; } } /* phones: the scene counter next to the time replaces the dots */
+  #snd { position: fixed; right: 3vw; bottom: 3.5vh; z-index: 4; background: rgba(255,255,255,.08); color: #fff; border: 1px solid rgba(255,255,255,.35);
+         border-radius: 22px; padding: 8px 14px; font: 14px system-ui, "Segoe UI", sans-serif; letter-spacing: .05em; cursor: pointer; }
+  #snd.on { background: rgba(255,255,255,.18); }
   #hint { position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13px; letter-spacing: .3em; color: rgba(255,255,255,.45); pointer-events: none; transition: opacity .5s; }
 </style>
 </head>
@@ -25,6 +28,7 @@
 <canvas id="c"></canvas>
 <div id="cap"><div class="time"></div><div class="title"></div></div>
 <nav id="dots"></nav>
+<button id="snd" aria-label="Music on or off">🔇 Music</button>
 <div id="hint">SCROLL ↓</div>
 
 
@@ -2905,6 +2909,44 @@ function showTime(t) {
   const txt = fmtTime(storySec) + (rate > 20 ? '  »' : '') + '   ' + (cur + 1) + '/' + scenes.length;
   if (txt !== lastTxt) { timeEl.textContent = txt; lastTxt = txt; }
 }
+/* ---------- music: one mood loop per scene, crossfaded on scroll ---------- */
+const MUSIC = ['morning', 'morning', 'home', 'home', 'work', 'ready', 'ready', 'home', 'ready', 'ready', 'home',
+  'leave', 'leave', 'leave', 'ride', 'ride', 'work', 'work', 'work', 'work', 'coffee', 'work',
+  'lunch', 'lunch', 'lunch', 'lunch', 'lunch'];
+const audios = {};
+let soundOn = false, playing = null;
+function track(name) {
+  if (!audios[name]) { const a = new Audio('music/' + name + '.mp3'); a.loop = true; a.preload = 'auto'; a.volume = 0; audios[name] = a; }
+  return audios[name];
+}
+function fadeTo(a, v, ms, done) {
+  clearInterval(a._fade);
+  const v0 = a.volume, t0 = performance.now();
+  a._fade = setInterval(() => {
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    a.volume = Math.max(0, Math.min(1, v0 + (v - v0) * k));
+    if (k >= 1) { clearInterval(a._fade); if (done) done(); }
+  }, 30);
+}
+function playMusic() {
+  if (!soundOn || cur < 0) return;
+  const name = MUSIC[cur] || 'home';
+  if (playing === name) return;
+  const oldName = playing;
+  playing = name;
+  const a = track(name);
+  a.play().catch(() => {});
+  fadeTo(a, 0.55, 1200);
+  if (oldName) { const o = audios[oldName]; fadeTo(o, 0, 1200, () => { if (playing !== oldName) o.pause(); }); }
+}
+const sndBtn = document.getElementById('snd');
+sndBtn.addEventListener('click', () => {
+  soundOn = !soundOn;
+  sndBtn.textContent = soundOn ? '🔊 Music' : '🔇 Music';
+  sndBtn.classList.toggle('on', soundOn);
+  if (soundOn) { playing = null; playMusic(); }
+  else { for (const k in audios) { const a = audios[k]; fadeTo(a, 0, 400, () => a.pause()); } playing = null; }
+});
 let cur = -1, start = performance.now();
 const MARGIN = () => (W < H ? 1.3 : 1.1); // phones get extra room around each scene
 function baseZoom(i) { return Math.min(1, (W / 2) / ((scenes[i].span || 3) * MARGIN() * U)); }
@@ -2916,6 +2958,7 @@ function setScene(i) {
   cap.classList.remove('show'); void cap.offsetWidth; cap.classList.add('show');
   [...dots.children].forEach((d, k) => d.classList.toggle('on', k === i));
   hint.style.opacity = i === scenes.length - 1 ? 0 : 1;
+  playMusic();
 }
 addEventListener('scroll', () => {
   const i = Math.max(0, Math.min(scenes.length - 1, Math.round(scrollY / secH())));
