@@ -33,7 +33,9 @@ const ctx = canvas.getContext('2d');
 const PI = Math.PI;
 let W, H, U, TU, F, cx;
 let ZOOM = 1, MAINX = null, VL = 0, VR = 0;
-let GROUNDFN = null; // optional x -> ground lift (U), checked per foot (stairs) // camera zoom (phones), main character x, visible world edges
+let GROUNDFN = null;
+let STYLE = null; // { shirt: 'r,g,b', pant: 'r,g,b', hair: 'pony' | 'long' | 'short' } for people other than him
+function withStyle(st, fn) { const prev = STYLE; STYLE = st; try { return fn(); } finally { STYLE = prev; } } // optional x -> ground lift (U), checked per foot (stairs) // camera zoom (phones), main character x, visible world edges
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -108,7 +110,7 @@ function anim(keys, t) {
 // outfit fields (0..1): pn/pf pant near/far leg, sht shirt, tw towel, sho shoes, bag backpack, hel helmet
 // f = facing (1 right, -1 left; passing through 0 looks like turning around)
 function figure(p, now) {
-  if (ctx.globalAlpha > 0.85) MAINX = p.x; // dim background people are ignored
+  if (ctx.globalAlpha > 0.85 && !STYLE) MAINX = p.x; // other people (dim or styled) are ignored
   const dir = p.f < 0 ? -1 : 1;
   // walking overlay
   if (p.w > 0) {
@@ -151,7 +153,7 @@ function figure(p, now) {
   const leg = (th, sh, pant, dim, shoe) => {
     const q = legPts(th, sh);
     if (pant > 0) outfit(() => {
-      ctx.strokeStyle = `rgba(55,65,95,${pant * dim})`; ctx.lineWidth = U * 0.12;
+      ctx.strokeStyle = `rgba(${(STYLE && STYLE.pant) || '55,65,95'},${pant * dim})`; ctx.lineWidth = U * 0.12;
       ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(q.kx, q.ky); ctx.lineTo(q.fx, q.fy); ctx.stroke();
     });
     L(hx, hy, q.kx, q.ky); L(q.kx, q.ky, q.fx, q.fy);
@@ -168,7 +170,7 @@ function figure(p, now) {
     const ex = sx + Math.sin(ua) * A1 * U, ey = sy + Math.cos(ua) * A1 * U;
     const wx = ex + Math.sin(la) * A2 * U, wy = ey + Math.cos(la) * A2 * U;
     if (p.sht > 0) outfit(() => {
-      ctx.strokeStyle = `rgba(140,175,215,${p.sht * dim})`; ctx.lineWidth = U * 0.09;
+      ctx.strokeStyle = `rgba(${(STYLE && STYLE.shirt) || '140,175,215'},${p.sht * dim})`; ctx.lineWidth = U * 0.09;
       L(sx, sy, ex, ey);
     });
     L(sx, sy, ex, ey); L(ex, ey, wx, wy);
@@ -193,7 +195,7 @@ function figure(p, now) {
   ctx.strokeStyle = '#fff';
   if (p.sht > 0) outfit(() => {
     const n = [Math.cos(t), Math.sin(t)];
-    ctx.fillStyle = `rgba(140,175,215,${p.sht * 0.95})`;
+    ctx.fillStyle = `rgba(${(STYLE && STYLE.shirt) || '140,175,215'},${p.sht * 0.95})`;
     ctx.beginPath();
     ctx.moveTo(nx - n[0] * 0.1 * U, ny - n[1] * 0.1 * U); ctx.lineTo(nx + n[0] * 0.1 * U, ny + n[1] * 0.1 * U);
     ctx.lineTo(hx + n[0] * 0.09 * U, hy + n[1] * 0.09 * U); ctx.lineTo(hx - n[0] * 0.09 * U, hy - n[1] * 0.09 * U);
@@ -203,6 +205,17 @@ function figure(p, now) {
   });
   L(hx, hy, nx, ny);
   ctx.beginPath(); ctx.arc(hcx, hcy, hr, 0, PI * 2); ctx.stroke();
+  if (STYLE && STYLE.hair) outfit(() => {
+    ctx.strokeStyle = 'rgba(120,80,50,1)'; ctx.lineWidth = U * (STYLE.hair === 'short' ? 0.03 : 0.045);
+    ctx.beginPath(); ctx.arc(hcx, hcy, hr * 1.08, PI * 0.95, PI * 1.85); ctx.stroke();
+    if (STYLE.hair === 'pony') {
+      ctx.beginPath(); ctx.moveTo(hcx - hr * 0.95, hcy - hr * 0.3);
+      ctx.quadraticCurveTo(hcx - hr * 2.0, hcy + hr * 0.2, hcx - hr * 1.5, hcy + hr * 1.6); ctx.stroke();
+    } else if (STYLE.hair === 'long') {
+      ctx.beginPath(); ctx.moveTo(hcx - hr * 1.0, hcy - hr * 0.2); ctx.quadraticCurveTo(hcx - hr * 1.4, hcy + hr * 1.2, hcx - hr * 1.1, hcy + hr * 2.6); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(hcx - hr * 0.6, hcy - hr * 0.8); ctx.quadraticCurveTo(hcx - hr * 1.0, hcy + hr * 1.0, hcx - hr * 0.7, hcy + hr * 2.4); ctx.stroke();
+    }
+  });
   if (p.hel > 0) outfit(() => {
     ctx.save(); ctx.translate(hcx, hcy); ctx.rotate(ha);
     ctx.fillStyle = `rgba(190,55,45,${p.hel})`; ctx.strokeStyle = `rgba(255,255,255,${0.8 * p.hel})`; ctx.lineWidth = 1.2;
@@ -425,6 +438,22 @@ const scenes = [
     clock: [[0, T(10, 24)], [2.4, T(10, 24, 15)], [4, T(10, 24, 40)], [6.3, T(10, 25)], [9, T(10, 26)], [10.6, T(10, 26, 20)], [19.6, T(10, 27)]] },
   { title: 'Apni seat, 10:30 meeting join', span: 4.6, draw: sceneDesk,
     clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 10)], [7.1, T(10, 28, 40)], [9.0, T(10, 29, 10)], [11, T(10, 30)], [60, T(10, 31)]] },
+  { title: 'Call khatam, 11:30 tak kaam', span: 4.6, draw: sceneAfterCall,
+    clock: [[0, T(10, 31)], [4, T(11, 0)], [6, T(11, 1)], [14, T(11, 29)], [16.2, T(11, 30)], [25.2, T(11, 31)]] },
+  { title: 'Pantry mein dosto ke saath coffee', span: 3.4, draw: scenePantry,
+    clock: [[0, T(11, 31)], [2.8, T(11, 31, 20)], [7.2, T(11, 33)], [8.4, T(11, 33, 30)], [18.6, T(11, 43)], [22.3, T(11, 44)], [31, T(11, 45)]] },
+  { title: 'Wapas kaam, 1 baje lunch call', span: 4.6, draw: sceneBackToWork,
+    clock: [[0, T(11, 45)], [3.8, T(11, 46)], [4.6, T(11, 47)], [14, T(12, 59)], [14.6, T(13, 0)], [20.3, T(13, 1)], [21.6, T(13, 1, 30)], [30.6, T(13, 2)]] },
+  { title: 'Lift se neeche', span: 3.0, draw: sceneLiftDown,
+    clock: [[0, T(13, 2)], [2.4, T(13, 2, 15)], [4, T(13, 2, 40)], [6.3, T(13, 3)], [9, T(13, 4)], [10.6, T(13, 4, 20)], [19.6, T(13, 5)]] },
+  { title: 'Bahar dost se mila', span: 3.2, draw: sceneMeetFriend,
+    clock: [[0, T(13, 5)], [3, T(13, 5, 20)], [4.7, T(13, 6)], [8.6, T(13, 7)], [17.6, T(13, 8)]] },
+  { title: 'Canteen: line, UPI, bill', span: 3.4, draw: sceneCanteenBill,
+    clock: [[0, T(13, 8)], [3, T(13, 8, 40)], [6, T(13, 9, 20)], [9, T(13, 10)], [10.2, T(13, 10, 10)], [13, T(13, 11)], [14.8, T(13, 11, 30)], [23.8, T(13, 12)]] },
+  { title: 'Khana counter', span: 3.2, draw: sceneFoodCounter,
+    clock: [[0, T(13, 12)], [2.6, T(13, 12, 30)], [4.8, T(13, 13)], [10.7, T(13, 15)], [11, T(13, 15, 20)], [20, T(13, 16)]] },
+  { title: 'Saath mein lunch', span: 2.8, draw: sceneLunch,
+    clock: [[0, T(13, 16)], [4.1, T(13, 17)], [24.4, T(13, 40)], [40, T(13, 45)]] },
 ];
 function storyTime(i, t) {
   const k = scenes[i].clock;
@@ -2236,6 +2265,531 @@ function sceneDesk(t, now) {
     ctx.restore();
   }
   if (t > 11.8 && t < 13.8) txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 11.8) / 2.0) * 0.9);
+}
+
+/* ================= PART 4: rest of the work morning + lunch (10:31 - 13:45) ================= */
+const FRIEND_BOY = { shirt: '130,190,150', pant: '70,70,80', hair: 'short' };
+const FRIEND_GIRL = { shirt: '215,150,185', pant: '60,60,90', hair: 'pony' };
+const LUNCH_FRIEND = { shirt: '230,190,120', pant: '80,60,70', hair: 'long' };
+const DRESSED = { ...DRESS, sho: 1, sho2: 1 };
+const seatedHead = (seatX, seatY) => [seatX + (Math.sin(0.1) * 0.78 + Math.sin(0.2) * 0.175) * U, seatY - (Math.cos(0.1) * 0.78 + Math.cos(0.2) * 0.175) * U];
+const standHead = (x, f = 1) => [x + f * (Math.sin(0.04) * 0.78 + Math.sin(0.04) * 0.175) * U, SY() - (Math.cos(0.04) * 0.78 + Math.cos(0.04) * 0.175) * U];
+
+// speech bubble that fades in/out between t0 and t0 + dur
+function say(text, x, y, t, t0, dur = 1.6, color = '255,255,255') {
+  if (t < t0 || t > t0 + dur) return;
+  const a = Math.sin(PI * (t - t0) / dur);
+  ctx.save(); ctx.globalAlpha *= a;
+  ctx.font = `300 ${Math.round(TU * 0.12)}px system-ui, "Segoe UI", sans-serif`;
+  const w = ctx.measureText(text).width + TU * 0.24, h = TU * 0.26;
+  const bx = Math.max(VL + 4, Math.min(x - w / 2, VR - w - 4));
+  ctx.fillStyle = 'rgba(12,16,24,0.85)'; ctx.strokeStyle = `rgba(${color},0.5)`; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(bx, y - h, w, h, h / 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = `rgba(${color},1)`; ctx.textBaseline = 'middle'; ctx.fillText(text, bx + TU * 0.12, y - h / 2 + 1);
+  ctx.restore();
+}
+function paperCup(x, y, fill = 0.8) { // y = bottom
+  ctx.save(); ctx.fillStyle = 'rgba(235,235,230,1)'; propStyle(0.7);
+  ctx.beginPath(); ctx.moveTo(x - 0.05 * U, y - 0.14 * U); ctx.lineTo(x + 0.05 * U, y - 0.14 * U); ctx.lineTo(x + 0.04 * U, y); ctx.lineTo(x - 0.04 * U, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (fill > 0) { ctx.fillStyle = 'rgba(150,100,60,1)'; ctx.fillRect(x - 0.045 * U, y - 0.14 * U, 0.09 * U, 0.025 * U); }
+  ctx.restore();
+}
+function foodPlate(x, y, food = { rice: 0, roti: 0, gravy: 0 }) {
+  ctx.save(); ctx.fillStyle = 'rgba(230,230,230,1)'; propStyle(0.8);
+  ctx.beginPath(); ctx.ellipse(x, y, 0.2 * U, 0.035 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+  if (food.rice > 0) { ctx.fillStyle = 'rgba(250,250,245,1)'; ctx.beginPath(); ctx.ellipse(x - 0.09 * U, y - 0.03 * U, 0.08 * U * food.rice, 0.04 * U * food.rice, 0, PI, 0); ctx.fill(); }
+  if (food.roti > 0) { ctx.fillStyle = 'rgba(205,160,100,1)'; ctx.fillRect(x - 0.02 * U, y - 0.04 * U, 0.1 * U * food.roti, 0.025 * U); ctx.fillRect(x - 0.01 * U, y - 0.065 * U, 0.09 * U * food.roti, 0.025 * U); }
+  if (food.gravy > 0) { ctx.fillStyle = 'rgba(170,70,40,1)'; ctx.beginPath(); ctx.ellipse(x + 0.12 * U, y - 0.03 * U, 0.06 * U * food.gravy, 0.035 * U * food.gravy, 0, PI, 0); ctx.fill(); }
+  ctx.restore();
+}
+function billSlip(x, y) { ctx.save(); ctx.fillStyle = 'rgba(245,245,240,1)'; ctx.fillRect(x - 0.04 * U, y - 0.1 * U, 0.08 * U, 0.12 * U); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 1; for (let k = 1; k < 4; k++) L(x - 0.03 * U, y - 0.1 * U + k * 0.03 * U, x + 0.03 * U, y - 0.1 * U + k * 0.03 * U); ctx.restore(); }
+function dimPerson(p, now, st, a = 0.5) { ctx.save(); ctx.globalAlpha *= a; const r = withStyle(st, () => figure(p, now)); ctx.restore(); return r; }
+function friend(p, now, st) { ctx.save(); ctx.globalAlpha *= 0.82; const r = withStyle(st, () => figure(p, now)); ctx.restore(); return r; }
+
+// the office floor (same as the 10:27 scene) and his laptop
+function officeFloor(now) {
+  const DT = F - 0.81 * U;
+  const W0 = cx - 4.4 * U, W1 = cx + 4.6 * U, WT = F - 3.0 * U, WB = F - 1.4 * U;
+  ctx.save(); ctx.beginPath(); ctx.rect(W0, WT, W1 - W0, WB - WT); ctx.clip();
+  const sky = ctx.createLinearGradient(0, WT, 0, WB);
+  sky.addColorStop(0, 'rgba(120,180,235,0.45)'); sky.addColorStop(1, 'rgba(255,215,150,0.3)');
+  ctx.fillStyle = sky; ctx.fillRect(W0, WT, W1 - W0, WB - WT);
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  for (let k = 0; k < 14; k++) { const x = W0 + k * 0.7 * U, h = (0.4 + hash01(k + 40) * 1.0) * U; ctx.fillRect(x, WB - h, 0.55 * U, h); }
+  ctx.restore();
+  ctx.save(); propStyle(0.5); ctx.strokeRect(W0, WT, W1 - W0, WB - WT);
+  for (let x = W0 + 1.5 * U; x < W1; x += 1.5 * U) L(x, WT, x, WB);
+  propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U);
+  ctx.restore();
+  for (const lx of [cx - 2.6 * U, cx, cx + 2.6 * U]) { glow(lx, F - 3.2 * U, 1.6 * U, '255,240,215', 0.07); ctx.save(); propStyle(0.5); L(lx - 0.3 * U, F - 3.28 * U, lx + 0.3 * U, F - 3.28 * U); ctx.restore(); }
+  officeDesk(cx - 3.8 * U, cx - 2.0 * U, DT, cx - 3.15 * U);
+  seatedColleague(cx - 4.1 * U, DT, now, 0);
+  officeDesk(cx + 2.9 * U, cx + 4.6 * U, DT, cx + 3.55 * U);
+  seatedColleague(cx + 2.6 * U, DT, now, 2);
+  officeDesk(cx + 0.1 * U, cx + 2.0 * U, DT, 0);
+  officeChair(cx - 0.05 * U);
+  bagAt(cx + 0.75 * U, DT, 0);
+  return DT;
+}
+function officeLaptop(DT, on) {
+  const hinge = [cx + 0.7 * U, DT - 0.03 * U], lid = 1.75;
+  const tip = [hinge[0] - 0.55 * U * Math.cos(lid), hinge[1] - 0.55 * U * Math.sin(lid)];
+  glow((hinge[0] + tip[0]) / 2 - 0.2 * U, (hinge[1] + tip[1]) / 2, 0.8 * U, '150,195,235', 0.08 * on);
+  ctx.save(); propStyle(0.85);
+  L(cx + 0.15 * U, hinge[1], hinge[0], hinge[1]);
+  ctx.strokeStyle = `rgba(195,215,235,${0.4 + 0.5 * on})`; ctx.shadowColor = 'rgba(150,195,235,0.6)'; ctx.shadowBlur = 4 * on;
+  ctx.lineWidth = U * 0.03; L(hinge[0], hinge[1], tip[0], tip[1]);
+  ctx.restore();
+}
+// laptop screen content as a floating panel: lines of text, optional title colour
+function screenPanel(DT, lines, alpha = 1) {
+  const pw = 2.4 * TU, ph = (0.3 + lines.length * 0.24) * TU, px = Math.min(cx + 1.25 * U, VR - pw - 8 / ZOOM), py = DT - ph - 1.0 * U;
+  ctx.save(); ctx.globalAlpha *= alpha;
+  ctx.fillStyle = 'rgba(10,20,35,0.88)'; ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill(); ctx.stroke();
+  lines.forEach((s, i) => {
+    ctx.font = `${i === 0 ? 500 : 300} ${Math.round(TU * (i === 0 ? 0.14 : 0.12))}px ui-monospace, Consolas, monospace`;
+    ctx.fillStyle = i === 0 ? '#bfe3ff' : '#fff'; ctx.textBaseline = 'middle';
+    ctx.fillText(s, px + 0.15 * TU, py + 0.25 * TU + i * 0.24 * TU);
+  });
+  ctx.restore();
+}
+function typedLines(lines, n) { const out = []; let left = n; for (const s of lines) { if (left <= 0) break; out.push(s.slice(0, left)); left -= s.length; } return out; }
+const WORK_LINES = ['Sprint · Today', '✔ Reply emails', '✔ Standup', '▸ Fix login bug', '  checkout.js: 42%', '▸ Review PR #318'];
+function deskPoses(DT) {
+  const seatX = cx - 0.1 * U, seatY = F - 0.5 * U, shS = shoulderOf(seatX, seatY, 0.1);
+  const sit = P({ x: seatX, y: seatY, t: 0.1, ...DRESSED, ua1: 0.3, la1: 0.8, ua2: 0.25, la2: 0.75, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04 });
+  const ks = (tx, ty, ex = {}) => kr(sit, reach(shS, tx, ty), ex);
+  const type = kr2(ks(cx + 0.4 * U, DT - 0.05 * U, { h: 0.15 }), reach(shS, cx + 0.34 * U, DT - 0.05 * U));
+  const hs = seatedHead(seatX, seatY);
+  const toNeck = kr2(ks(hs[0] + 0.05 * U, hs[1] + 0.36 * U, { h: 0.1 }), reach(shS, hs[0] + 0.02 * U, hs[1] + 0.34 * U));
+  const toEar = kr2(ks(hs[0] - 0.02 * U, hs[1] + 0.02 * U, { h: 0.1 }), reach(shS, hs[0] - 0.05 * U, hs[1]));
+  const phoneEar = ks(hs[0] - 0.02 * U, hs[1] + 0.03 * U, { h: 0.05 });
+  const pocket = ks(seatX + 0.15 * U, seatY - 0.05 * U);
+  return { seatX, seatY, shS, sit, ks, type, hs, toNeck, toEar, phoneEar, pocket };
+}
+function headphonesOnEars(f) {
+  const [hx, hy] = f.head, r = 0.14 * U;
+  ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.035;
+  ctx.beginPath(); ctx.arc(hx, hy, r * 1.3, PI * 1.05, PI * 1.95); ctx.stroke();
+  ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(hx - 0.02 * U, hy + 0.02 * U, 0.05 * U, 0.07 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function headphonesOnNeck(f) {
+  const [hx, hy] = f.head;
+  ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.03;
+  ctx.beginPath(); ctx.arc(hx, hy + 0.3 * U, 0.1 * U, PI * 0.15, PI * 0.85); ctx.stroke();
+  ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(hx + 0.05 * U, hy + 0.36 * U, 0.04 * U, 0.05 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+/* ---- 10:31 call ends at 11:00, works till 11:30, leaves headphones + locks the laptop ---- */
+function sceneAfterCall(t, now) {
+  const DT = officeFloor(now);
+  const d = deskPoses(DT), HPD = [cx + 0.32 * U, DT];
+  const up = P({ x: cx + 0.15 * U, y: SY(), g: 1, ...DRESSED });
+  const placeHP = d.ks(HPD[0], HPD[1] - 0.05 * U, { h: 0.3 });
+  const p = anim([
+    [0, d.type], [4.2, d.type], [4.6, d.toEar], [5.0, d.toNeck], [5.4, d.type],     // call over: headphones down to the neck
+    [13.6, d.type], [14.0, d.toNeck], [14.6, placeHP], [14.9, placeHP],               // headphones onto the desk
+    [15.2, d.ks(cx + 0.42 * U, DT - 0.05 * U)], [15.5, d.sit], [16.2, up],            // Win+L, get up
+    ...walkOut(up, 16.2, up.x),
+  ], t);
+  if ((t < 4.2) || (t > 5.4 && t < 13.6)) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
+  const locked = t > 15.3;
+  officeLaptop(DT, locked ? 0.25 : 1);
+  const f = figure(p, now);
+  if (t < 4.6) headphonesOnEars(f);
+  else if (t < 5.0) headphonesHeld(f.hand1[0], f.hand1[1]);
+  else if (t < 14.0) headphonesOnNeck(f);
+  else if (t < 14.75) headphonesHeld(f.hand1[0], f.hand1[1]);
+  else headphonesFlat(HPD[0], HPD[1]);
+  if (t < 4.3) screenPanel(DT, ['Daily Standup · live', 'Boss: …so that is the plan', 'Kavya: sounds good', 'Arjun: +1']);
+  else if (t < 6.0) screenPanel(DT, ['Meeting ended · 11:00', 'Duration 30 min']);
+  else if (!locked) screenPanel(DT, typedLines(WORK_LINES, Math.floor((t - 6) * 9)));
+  else screenPanel(DT, ['🔒 Locked', '11:30 · coffee break'], 0.8);
+  say('Thanks all, bye!', f.head[0], f.head[1] - 0.35 * U, t, 3.0, 1.4);
+  say('Coffee break ☕', f.head[0], f.head[1] - 0.35 * U, t, 14.6, 1.6);
+}
+
+/* ---- 11:30 pantry: coffee with two friends, back at 11:45 ---- */
+function scenePantry(t, now) {
+  const top = F - 0.95 * U;
+  for (const lx of [cx - 1.5 * U, cx + 1.5 * U]) glow(lx, F - 3.0 * U, 1.6 * U, '255,240,215', 0.07);
+  windowView(cx - 3.2 * U, F - 2.6 * U, 1.2 * U, 0.9 * U, now, 1);
+  txt('PANTRY', cx + 2.0 * U, F - 2.4 * U, TU * 0.12, 0.6);
+  // counter, office coffee machine, cup stack, bin
+  ctx.save(); propStyle(0.55);
+  ctx.strokeRect(cx + 1.3 * U, top, 1.7 * U, 0.07 * U); ctx.strokeRect(cx + 1.36 * U, top + 0.07 * U, 1.58 * U, F - top - 0.07 * U);
+  ctx.fillStyle = 'rgba(25,25,30,1)'; ctx.fillRect(cx + 1.85 * U, top - 0.85 * U, 0.6 * U, 0.85 * U); ctx.strokeRect(cx + 1.85 * U, top - 0.85 * U, 0.6 * U, 0.85 * U);
+  ctx.strokeRect(cx + 1.95 * U, top - 0.75 * U, 0.4 * U, 0.15 * U);
+  L(cx + 1.85 * U, top - 0.45 * U, cx + 1.98 * U, top - 0.45 * U); L(cx + 1.95 * U, top - 0.45 * U, cx + 1.95 * U, top - 0.4 * U);
+  L(cx + 1.82 * U, top - 0.02 * U, cx + 2.08 * U, top - 0.02 * U);
+  ctx.strokeRect(cx - 2.35 * U, F - 0.55 * U, 0.3 * U, 0.55 * U); L(cx - 2.38 * U, F - 0.58 * U, cx - 2.02 * U, F - 0.58 * U); // bin
+  L(cx - 0.4 * U, F, cx - 0.4 * U, F - 1.15 * U); ctx.lineWidth *= 2; L(cx - 0.75 * U, F - 1.15 * U, cx - 0.05 * U, F - 1.15 * U); ctx.lineWidth /= 2; L(cx - 0.6 * U, F, cx - 0.2 * U, F); // bar table
+  ctx.restore();
+  txt('Coffee', cx + 2.15 * U, top - 0.67 * U, TU * 0.09, 0.8);
+  for (let k = 0; k < 4; k++) paperCup(cx + 1.55 * U, top - k * 0.035 * U, 0); // stack
+  const ready = t > 2.9 && t < 3.0 ? 0 : 1;
+  // two friends at the bar table, chatting with coffee
+  const sy = SY();
+  const boyP = P({ x: cx - 1.1 * U, y: sy, g: 1, ...DRESSED, ua1: 0.35, la1: 2.3, h: 0.05 });
+  const girlP = P({ x: cx + 0.3 * U, y: sy, g: 1, f: -1, ...DRESSED, ua1: 0.35, la1: 2.3, h: 0.05 });
+  const sip = (b, t0) => (t > t0 && t < t0 + 1.0 ? { ...b, ua1: 0.95, la1: 3.35, h: -0.2 } : b);
+  const wave = (b, t0) => (t > t0 && t < t0 + 0.9 ? { ...b, ua2: 2.6, la2: 3.0 + 0.3 * Math.sin(now * 10) } : b);
+  const boy = friend(wave(sip(boyP, 12.6), 1.0), now, FRIEND_BOY);
+  const girl = friend(wave(sip(girlP, 9.4), 1.2), now, FRIEND_GIRL);
+  paperCup(boy.hand1[0] + 0.06 * U, boy.hand1[1] + 0.07 * U, 0.8);
+  paperCup(girl.hand1[0] - 0.06 * U, girl.hand1[1] + 0.07 * U, 0.8);
+
+  // him
+  const MX = cx + 1.55 * U, JX = cx + 0.95 * U;
+  const st = P({ x: MX, y: sy, g: 1, ...DRESSED });
+  const sh = shoulderOf(MX, sy, 0.04);
+  const K = (tx, ty, ex = {}) => kr(st, reach(sh, tx, ty), ex);
+  const cupHold = { ...st, fa: 1, ua1: 0.35, la1: 2.3 };
+  const atTable = { ...st, x: JX, f: -1, fa: 1, ua1: 0.35, la1: 2.3, h: 0.05 };
+  const sipMe = { ...atTable, ua1: 0.95, la1: 3.35, h: -0.2 };
+  const BINX = cx - 1.85 * U;
+  const toss = kr({ ...st, x: BINX, f: -1, ...SQ }, reachL(BINX, hipSq(), SQ.t, cx - 2.2 * U, F - 0.75 * U)); // bends to the bin
+  const p = anim([
+    [0, { ...st, x: cx - 3.6 * U, w: 1 }], [2.6, { ...st, w: 1 }, 'l'], [2.8, st],
+    [3.0, K(cx + 1.55 * U, top - 0.2 * U)], [3.2, K(cx + 1.55 * U, top - 0.2 * U)],      // cup from the stack
+    [3.6, K(cx + 1.9 * U, top - 0.12 * U)], [3.8, K(cx + 1.9 * U, top - 0.12 * U)],      // under the nozzle
+    [4.1, K(cx + 2.15 * U, top - 0.55 * U)], [4.3, K(cx + 2.15 * U, top - 0.55 * U)], [4.6, st], // press
+    [6.4, st], [6.7, K(cx + 1.9 * U, top - 0.12 * U)], [6.9, K(cx + 1.9 * U, top - 0.12 * U)], [7.2, cupHold],
+    [7.5, { ...cupHold, f: -1 }], [8.2, { ...atTable, w: 1 }, 'l'], [8.4, atTable],
+    [10.6, atTable], [11.0, sipMe], [11.6, sipMe], [12.0, atTable],
+    [15.2, atTable], [15.6, sipMe], [16.2, sipMe], [16.6, atTable],
+    [18.6, atTable], [20.6, { ...atTable, x: BINX, w: 1, fa: 0 }, 'l'], [20.8, { ...st, x: BINX, f: -1 }],
+    [21.1, toss], [21.4, toss], [21.7, { ...st, x: BINX, f: -1 }],
+    [22.3, { ...st, x: BINX - 0.6 * U, f: -1, w: 1 }, 'l'], [31, { ...st, x: BINX - 14 * U, f: -1, w: 1 }, 'l'],
+  ], t);
+  const f = figure(p, now);
+  // his cup: stack -> nozzle -> hand -> bin
+  const fill = cl((t - 4.6) / 1.6);
+  if (t > 3.1 && t < 3.7) paperCup(f.hand1[0], f.hand1[1] + 0.07 * U, 0);
+  else if (t >= 3.7 && t < 6.8) paperCup(cx + 1.9 * U, top - 0.02 * U, fill);
+  else if (t >= 6.8 && t < 21.3) paperCup(f.hand1[0] + (p.f < 0 ? -1 : 1) * 0.06 * U, f.hand1[1] + 0.07 * U, 0.8 - 0.8 * cl((t - 11) / 6));
+  else if (t >= 21.3 && t < 21.7) paperCup(cx - 2.2 * U, F - 0.75 * U + (t - 21.3) * 0.6 * U, 0);
+  if (t > 4.6 && t < 6.2) { ctx.save(); ctx.strokeStyle = 'rgba(150,100,60,0.95)'; ctx.lineWidth = U * 0.02; L(cx + 1.95 * U, top - 0.4 * U, cx + 1.95 * U, top - 0.16 * U); ctx.restore(); }
+  if (t > 4.3 && t < 6.2) { ctx.save(); ctx.fillStyle = 'rgba(80,230,120,1)'; ctx.beginPath(); ctx.arc(cx + 2.3 * U, top - 0.55 * U, 0.025 * U, 0, PI * 2); ctx.fill(); ctx.restore(); }
+  if (t > 6.8 && t < 18) steam(f.hand1[0] + (p.f < 0 ? -1 : 1) * 0.06 * U, f.hand1[1] - 0.08 * U, now, 0.25);
+  // conversation
+  const bh = boy.head, gh = girl.head, mh = f.head;
+  say('Hey! Coffee?', bh[0], bh[1] - 0.35 * U, t, 1.0, 1.4, '170,230,190');
+  say('Haan, 2 min!', mh[0], mh[1] - 0.35 * U, t, 1.6, 1.3);
+  say('Aur, meeting kaisi rahi?', gh[0], gh[1] - 0.35 * U, t, 8.6, 1.8, '240,190,215');
+  say('Lambi thi yaar, 11 baje tak', mh[0], mh[1] - 0.55 * U, t, 10.6, 1.8);
+  say('Haha, classic Monday', bh[0], bh[1] - 0.35 * U, t, 12.0, 1.6, '170,230,190');
+  say('Weekend pe trek chalein?', gh[0], gh[1] - 0.35 * U, t, 13.8, 1.8, '240,190,215');
+  say('Pakka! Plan banate hai', mh[0], mh[1] - 0.55 * U, t, 16.8, 1.6);
+  say('haha', bh[0], bh[1] - 0.35 * U, t, 17.6, 1.0, '170,230,190');
+  say('Chalo, wapas kaam pe', mh[0], mh[1] - 0.55 * U, t, 18.6, 1.6);
+}
+
+/* ---- 11:45 back at the desk, works, 1:00 PM calls his friend for lunch ---- */
+function sceneBackToWork(t, now) {
+  const DT = officeFloor(now);
+  const d = deskPoses(DT), HPD = [cx + 0.32 * U, DT];
+  const up = P({ x: cx + 0.15 * U, y: SY(), g: 1, ...DRESSED });
+  const p = anim([
+    [0, { ...up, x: cx + 5 * U, f: -1, w: 1 }], [2.6, { ...up, f: -1, w: 1 }, 'l'], [2.8, { ...up, f: -1 }], [3.1, up],
+    [3.8, d.sit], [4.2, d.ks(cx + 0.42 * U, DT - 0.05 * U)], [4.6, d.type],                 // unlock, back to work
+    [14.0, d.type], [14.3, d.sit], [14.6, d.pocket], [15.0, d.phoneEar],                     // 1 PM: phone from the pocket
+    [19.6, d.phoneEar], [20.0, d.pocket], [20.3, d.sit],
+    [20.6, d.ks(cx + 0.42 * U, DT - 0.05 * U)], [20.9, d.sit], [21.6, up],                   // lock the laptop, get up
+    ...walkOut(up, 21.6, up.x),
+  ], t);
+  if (t > 4.6 && t < 14) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
+  const locked = t < 4.4 || t > 20.7;
+  officeLaptop(DT, locked ? 0.25 : 1);
+  headphonesFlat(HPD[0], HPD[1]);
+  const f = figure(p, now);
+  if (t > 14.75 && t < 20.1) phoneInHand(f.hand1, f.la1, f.f);
+  if (locked) screenPanel(DT, ['🔒 Locked', t < 4.4 ? '11:45 · welcome back' : '13:01 · lunch'], 0.8);
+  else screenPanel(DT, typedLines(['Sprint · Today', '✔ Fix login bug', '✔ Review PR #318', '▸ Write tests', '  auth.test.js', '▸ Deploy to staging'], Math.floor((t - 4.6) * 9)));
+  say('Hello! Lunch chalein?', f.head[0] + 0.2 * U, f.head[1] - 0.4 * U, t, 15.4, 1.6);
+  say('📱 Haan! 5 min mein neeche', f.head[0] + 0.5 * U, f.head[1] - 0.75 * U, t, 17.0, 1.6, '240,210,150');
+  say('Ok, ground floor pe milte hai', f.head[0] + 0.2 * U, f.head[1] - 0.4 * U, t, 18.4, 1.4);
+}
+
+/* ---- 1:02 PM lift down to the ground floor ---- */
+function sceneLiftDown(t, now) {
+  const LX0 = cx + 0.6 * U, LX1 = cx + 1.5 * U, LT = F - 2.6 * U, mid = (LX0 + LX1) / 2;
+  const down = cl((t - 7.0) / 1.5); // 7th floor fades into the lobby while the doors are shut
+  ctx.save(); ctx.globalAlpha *= down; propStyle(0.5);
+  ctx.strokeRect(cx - 2.8 * U, F - 1.0 * U, 1.3 * U, 1.0 * U); L(cx - 2.9 * U, F - 1.0 * U, cx - 1.4 * U, F - 1.0 * U);
+  ctx.restore();
+  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TU * 0.12, 0.7 * down);
+  ctx.save(); ctx.globalAlpha *= 1 - down; propStyle(0.3);
+  ctx.strokeRect(cx - 3.2 * U, F - 2.3 * U, 2.0 * U, 2.3 * U);
+  for (let x = cx - 2.7 * U; x < cx - 1.2 * U; x += 0.5 * U) L(x, F - 2.3 * U, x, F);
+  ctx.restore();
+  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TU * 0.14, 0.8 * (1 - down));
+  for (const lx of [cx - 1.8 * U, cx + 1.0 * U]) glow(lx, F - 3.0 * U, 1.5 * U, '255,240,215', 0.08);
+  ctx.save(); ctx.fillStyle = 'rgba(28,26,24,1)'; ctx.fillRect(LX0, LT, LX1 - LX0, F - LT); ctx.restore();
+  glow(mid, LT + 0.3 * U, 0.8 * U, '255,240,210', 0.15);
+  let fl;
+  if (t < 2.3) fl = 3; else if (t < 4.0) fl = Math.round(3 + 4 * (t - 2.3) / 1.7);
+  else if (t < 6.3) fl = 7; else if (t < 9.0) fl = Math.round(7 - 7 * (t - 6.3) / 2.7); else fl = 0;
+  const moving = (t > 2.3 && t < 4.0) || (t > 6.3 && t < 9.0);
+  ctx.save(); propStyle(0.7);
+  ctx.strokeRect(LX0 - 0.05 * U, LT - 0.05 * U, LX1 - LX0 + 0.1 * U, F - LT + 0.05 * U);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(mid - 0.22 * U, LT - 0.36 * U, 0.44 * U, 0.24 * U); ctx.strokeRect(mid - 0.22 * U, LT - 0.36 * U, 0.44 * U, 0.24 * U);
+  const lit = t > 2.3 && t < 4.1;
+  ctx.fillStyle = lit ? 'rgba(255,170,60,1)' : 'rgba(255,255,255,0.4)'; ctx.shadowColor = 'rgba(255,170,60,1)'; ctx.shadowBlur = lit ? 10 : 0;
+  ctx.beginPath(); ctx.arc(LX0 - 0.25 * U, F - 1.15 * U, 0.035 * U, 0, PI * 2); ctx.fill();
+  ctx.restore();
+  txt((fl === 0 ? 'G' : String(fl)) + (moving ? (t < 5 ? ' ▲' : ' ▼') : ''), mid, LT - 0.24 * U, TU * 0.13, 0.95, 'center', '255,180,80');
+  [[4.0, 'ding'], [9.0, 'ding']].forEach(([t0, s]) => { if (t > t0 && t < t0 + 0.9) txt(s, mid + 0.6 * U, LT - 0.3 * U, TU * 0.12, Math.sin(PI * (t - t0) / 0.9)); });
+  const open = cl((t - 4.1) / 0.5) * (1 - cl((t - 5.8) / 0.5)) + cl((t - 9.1) / 0.5) * (1 - cl((t - 12) / 0.5));
+  const sy = SY(), OUTX = LX0 - 0.45 * U, inX = mid - 0.1 * U, EXX = LX1 + 0.4 * U;
+  const st = P({ x: OUTX, y: sy, g: 1, ...DRESSED });
+  const press = kr(st, reach(shoulderOf(OUTX, sy, 0.04), LX0 - 0.25 * U, F - 1.15 * U));
+  const p = anim([
+    [0, { ...st, x: cx - 4.0 * U, w: 1 }], [2.0, { ...st, w: 1 }, 'l'], [2.2, st],
+    [2.4, press], [2.7, st], [4.7, st],
+    [5.6, { ...st, x: inX, w: 1 }, 'l'], [5.7, { ...st, x: inX }], [9.7, { ...st, x: inX }],
+    [10.6, { ...st, x: EXX, w: 1 }, 'l'],
+    [19.6, { ...st, x: EXX + 14 * U, w: 1 }, 'l'],
+  ], t);
+  const k = p.x <= inX ? 1 - 0.1 * cl((p.x - OUTX) / (inX - OUTX)) : 1 - 0.1 * (1 - cl((p.x - inX) / (EXX - inX)));
+  const inside = p.x > LX0 - 0.05 * U && p.x < LX1 + 0.05 * U;
+  const man = () => { ctx.save(); ctx.translate(p.x, F); ctx.scale(k, k); ctx.translate(-p.x, -F); figure(p, now); ctx.restore(); };
+  const doors = () => {
+    ctx.save(); ctx.fillStyle = 'rgba(150,155,165,0.95)'; propStyle(0.7);
+    const lw = (mid - LX0) * (1 - open), rw = (LX1 - mid) * (1 - open);
+    if (lw > 1) { ctx.fillRect(LX0, LT, lw, F - LT); ctx.strokeRect(LX0, LT, lw, F - LT); }
+    if (rw > 1) { ctx.fillRect(LX1 - rw, LT, rw, F - LT); ctx.strokeRect(LX1 - rw, LT, rw, F - LT); }
+    ctx.restore();
+  };
+  if (inside) { man(); doors(); } else { doors(); man(); }
+}
+
+/* ---- 1:05 PM meets his friend outside, they walk to the canteen ---- */
+function sceneMeetFriend(t, now) {
+  const WX = cx - 1.3 * U;
+  sunAt(cx + 2.8 * U, F - 4.8 * U, '255,235,170');
+  glow(cx + 1.5 * U, F - 1.2 * U, 2.4 * U, '255,215,150', 0.1);
+  // his tower's entrance on the left, her building far right, a tree and a bench
+  ctx.save(); propStyle(0.55);
+  ctx.lineWidth *= 2; L(WX, F - 2.6 * U, WX, F - 4.6 * U); ctx.lineWidth /= 2;
+  L(WX, F - 2.65 * U, WX + 1.0 * U, F - 2.65 * U);
+  propStyle(0.3);
+  ctx.strokeRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
+  for (let y = F - 3.6 * U; y < F - 0.4 * U; y += 0.6 * U) L(cx + 3.5 * U, y, cx + 5.5 * U, y);
+  propStyle(0.45);
+  L(cx + 2.4 * U, F, cx + 2.4 * U, F - 1.1 * U); ctx.beginPath(); ctx.arc(cx + 2.4 * U, F - 1.55 * U, 0.5 * U, 0, PI * 2); ctx.stroke();
+  L(cx + 0.9 * U, F - 0.45 * U, cx + 1.7 * U, F - 0.45 * U); L(cx + 1.0 * U, F - 0.45 * U, cx + 1.0 * U, F); L(cx + 1.6 * U, F - 0.45 * U, cx + 1.6 * U, F);
+  ctx.restore();
+  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TU * 0.13, 0.75, 'right');
+  txt('B-WING', cx + 4.5 * U, F - 4.2 * U, TU * 0.11, 0.6);
+  const door = cl((t - 0.9) / 0.4) * (1 - cl((t - 2.6) / 0.4));
+  if (door < 1) { ctx.save(); ctx.globalAlpha *= 1 - door; ctx.fillStyle = 'rgba(150,200,230,0.35)'; propStyle(0.6); ctx.fillRect(WX - 0.03 * U, F - 2.6 * U, 0.06 * U, 2.6 * U); ctx.strokeRect(WX - 0.03 * U, F - 2.6 * U, 0.06 * U, 2.6 * U); ctx.restore(); }
+  const sy = SY(), HX = cx + 0.0 * U, GX = cx + 0.75 * U;
+  const me = P({ x: HX, y: sy, g: 1, ...DRESSED });
+  const wave = (b) => ({ ...b, ua1: 2.6, la1: 3.0 + 0.3 * Math.sin(now * 10) });
+  const p = anim([
+    [0, { ...me, x: cx - 3.5 * U, w: 1 }], [2.8, { ...me, w: 1 }, 'l'], [3.0, me],
+    [3.4, { ...me, h: -0.1 }], [4.2, { ...me, h: 0.05 }],                                   // looks around for her
+    [4.7, wave(me)], [5.3, wave(me)], [5.6, me], [8.6, me],
+    ...walkOut(me, 8.6, HX),
+  ], t);
+  const her = P({ x: GX, y: sy, g: 1, f: -1, ...DRESSED });
+  const q = anim([
+    [0, { ...her, x: cx + 6.5 * U, w: 1 }], [4.4, { ...her, w: 1 }, 'l'], [4.6, her],
+    [4.8, wave(her)], [5.4, wave(her)], [5.7, her], [8.4, her], [8.7, { ...her, f: 1 }],
+    [9.3, { ...her, f: 1, x: GX + 0.6 * U, w: 1 }, 'l'], [18, { ...her, f: 1, x: GX + 14 * U, w: 1 }, 'l'],
+  ], t);
+  const g = friend(q, now, LUNCH_FRIEND);
+  const f = figure(p, now);
+  say('Hi! 👋', g.head[0], g.head[1] - 0.35 * U, t, 4.8, 1.3, '245,220,160');
+  say('Hi! Chalo, canteen?', f.head[0], f.head[1] - 0.35 * U, t, 6.0, 1.5);
+  say('Haan, bahut bhook lagi hai!', g.head[0], g.head[1] - 0.6 * U, t, 7.2, 1.6, '245,220,160');
+}
+
+/* ---- 1:08 PM canteen: queue, order, UPI payment, bill ---- */
+function canteenBg(now) {
+  for (const lx of [cx - 2.0 * U, cx + 0.5 * U, cx + 3.0 * U]) glow(lx, F - 3.1 * U, 1.6 * U, '255,235,200', 0.08);
+  ctx.save(); propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U); ctx.restore();
+  txt('CANTEEN', cx - 2.6 * U, F - 2.9 * U, TU * 0.14, 0.7);
+}
+function sceneCanteenBill(t, now) {
+  canteenBg(now);
+  const top = F - 1.05 * U, sy = SY();
+  // menu board, billing counter, QR stand, register, cashier
+  ctx.save(); propStyle(0.55);
+  ctx.strokeRect(cx + 1.3 * U, F - 3.0 * U, 1.6 * U, 0.9 * U);
+  ctx.strokeRect(cx + 1.45 * U, top, 1.3 * U, F - top);
+  ctx.strokeRect(cx + 2.2 * U, top - 0.3 * U, 0.35 * U, 0.3 * U);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(cx + 1.55 * U, top - 0.2 * U, 0.14 * U, 0.18 * U);
+  ctx.fillStyle = 'rgba(0,0,0,1)'; for (let i = 0; i < 9; i++) if ((i * 7) % 3) ctx.fillRect(cx + (1.57 + (i % 3) * 0.04) * U, top - (0.18 - Math.floor(i / 3) * 0.05) * U, 0.03 * U, 0.03 * U);
+  ctx.restore();
+  ['MENU', 'Veg Thali    ₹80', 'Chicken Thali ₹120'].forEach((s, i) => txt(s, cx + 2.1 * U, F - (2.85 - i * 0.25) * U, TU * (i ? 0.1 : 0.12), 0.8));
+  txt('UPI', cx + 1.62 * U, top - 0.27 * U, TU * 0.08, 0.8);
+  const cashierHand = t > 13.6 && t < 14.6;
+  const cashier = dimPerson(P({ x: cx + 2.35 * U, y: sy, g: 1, f: -1, ...DRESSED, ua1: cashierHand ? 1.35 : 0.08, la1: cashierHand ? 1.55 : 0.15 }), now, { shirt: '200,200,200', hair: 'short' }, 0.5);
+  // queue: three people ahead, the line moves up every 3 s
+  const X0 = cx + 1.0 * U, GAP = 0.65 * U, steps = [3.0, 6.0, 9.0];
+  const adv = steps.reduce((a, s0) => a + ease(cl((t - s0) / 0.8)), 0);
+  const moving = steps.some((s0) => t > s0 && t < s0 + 0.8);
+  const queueStyles = [{ shirt: '180,140,200' }, { shirt: '150,180,150', hair: 'long' }, { shirt: '200,170,130', hair: 'short' }];
+  queueStyles.forEach((st, i) => {
+    const slot = i - adv;
+    if (slot < -3) return;
+    const x = slot >= 0 ? X0 - slot * GAP : X0 + (-slot) * 2.2 * U;
+    dimPerson(P({ x, y: sy, g: 1, ...DRESSED, w: moving || slot < 0 ? 1 : 0 }), now, st, 0.45);
+  });
+  const mySlot = 3 - adv, herSlot = 4 - adv;
+  const myX = t < 2.4 ? cx - 3.6 * U + (X0 - 3 * GAP - (cx - 3.6 * U)) * (t / 2.4) : X0 - mySlot * GAP;
+  const herX = t < 2.6 ? cx - 4.4 * U + (X0 - 4 * GAP - (cx - 4.4 * U)) * (t / 2.6) : X0 - herSlot * GAP;
+  const walking = t < 2.6 || moving;
+  const base = P({ x: myX, y: sy, g: 1, ...DRESSED, w: walking ? 1 : 0 });
+  const sh = shoulderOf(X0, sy, 0.04);
+  const look = { ...base, ua1: 0.35, la1: 2.45, h: 0.5 };
+  const scan = kr(base, reach(sh, cx + 1.62 * U, top - 0.12 * U), { h: 0.3 });
+  const pocket = kr(base, reach(sh, X0 + 0.12 * U, sy + 0.05 * U));
+  const takeBill = kr(base, reach(sh, cx + 1.6 * U, top - 0.2 * U), { h: 0.2 });
+  let p = base;
+  if (t > 10.0) p = anim([
+    [10.0, { ...base, w: 0 }], [11.8, { ...base, w: 0 }], [12.0, pocket], [12.3, look], [12.6, scan], [13.0, scan],   // pays by UPI
+    [13.3, look], [13.5, pocket], [13.8, { ...base, w: 0 }], [14.2, takeBill], [14.5, takeBill], [14.8, { ...base, w: 0, ...CARRY }],
+    ...walkOut({ ...base, w: 0, ...CARRY }, 14.8, X0),
+  ], t);
+  const her = P({ x: herX, y: sy, g: 1, ...DRESSED, w: walking ? 1 : 0 });
+  const q = t > 14.8 ? anim([[14.8, { ...her, w: 0 }], ...walkOut({ ...her, w: 0 }, 14.8, herX)], t) : her;
+  const g = friend(q, now, LUNCH_FRIEND);
+  const f = figure(p, now);
+  if (t > 12.1 && t < 13.5) phoneInHand(f.hand1, f.la1, f.f);
+  if (t > 13.6 && t < 14.4) billSlip(cashier.hand1[0], cashier.hand1[1]);
+  if (t >= 14.4) billSlip(f.hand1[0], f.hand1[1] + 0.1 * U);
+  say('2 chicken thali, please', f.head[0], f.head[1] - 0.35 * U, t, 10.2, 1.5);
+  say('₹240', cashier.head[0], cashier.head[1] - 0.35 * U, t, 11.3, 1.2, '220,220,220');
+  say('✓ Paid ₹240', f.hand1[0], f.hand1[1] - 0.3 * U, t, 12.8, 1.2, '120,240,150');
+  if (t > 12.7 && t < 13.2) txt('beep', cx + 1.62 * U, top - 0.45 * U, TU * 0.1, 0.9, 'center', '120,240,150');
+  say('Main de deti hoon next time!', g.head[0], g.head[1] - 0.35 * U, t, 13.6, 1.6, '245,220,160');
+}
+
+/* ---- 1:12 PM food counter: plates, bill to the server, rice + roti + chicken gravy ---- */
+function sceneFoodCounter(t, now) {
+  canteenBg(now);
+  const top = F - 1.0 * U, sy = SY();
+  ctx.save(); propStyle(0.55);
+  ctx.strokeRect(cx - 1.2 * U, top, 3.4 * U, F - top);
+  L(cx - 1.2 * U, top - 0.55 * U, cx + 2.2 * U, top - 0.55 * U); // sneeze guard
+  ctx.restore();
+  ctx.save(); propStyle(0.4); for (const x of [-1.15, 2.15]) L(cx + x * U, top, cx + x * U, top - 0.55 * U); ctx.restore();
+  // plate stack + food trays
+  const nPl = 5 - (t > 2.8 ? 1 : 0) - (t > 4.0 ? 1 : 0); // the stack goes down as they take plates
+  for (let k = 0; k < nPl; k++) foodPlate(cx - 0.95 * U, top - 0.02 * U - k * 0.025 * U);
+  const trays = [[1.45, 'rice'], [1.75, 'roti'], [2.0, 'gravy']];
+  ctx.save(); propStyle(0.6);
+  trays.forEach(([x, kind]) => {
+    ctx.strokeRect(cx + (x - 0.12) * U, top - 0.1 * U, 0.24 * U, 0.1 * U);
+    ctx.fillStyle = kind === 'rice' ? 'rgba(250,250,245,1)' : kind === 'roti' ? 'rgba(205,160,100,1)' : 'rgba(170,70,40,1)';
+    ctx.fillRect(cx + (x - 0.1) * U, top - 0.13 * U, 0.2 * U, 0.05 * U);
+  });
+  ctx.restore();
+  // him and her (plates held out over the counter)
+  const HX = cx + 0.6 * U, GXp = cx + 0.1 * U;
+  const me = P({ x: HX, y: sy, g: 1, ...DRESSED });
+  const plateHold = { fa: 1, ua1: 0.35, la1: 1.9 };
+  const pickMe = kr({ ...me, x: cx - 1.4 * U }, reach(shoulderOf(cx - 1.4 * U, sy, 0.04), cx - 1.08 * U, top - 0.05 * U), { h: 0.3 });
+  const giveBill = { ...me, ...plateHold, ua2: 1.35, la2: 1.5 };
+  const p = anim([
+    [0, { ...me, x: cx - 4.0 * U, w: 1, ...CARRY }], [2.2, { ...me, x: cx - 1.4 * U, w: 1, ...CARRY }, 'l'], [2.4, { ...me, x: cx - 1.4 * U, ...CARRY }],
+    [2.7, pickMe], [2.9, pickMe], [3.2, { ...me, x: cx - 1.4 * U, ...plateHold }],
+    [4.0, { ...me, ...plateHold, w: 1 }, 'l'], [4.2, { ...me, ...plateHold }], [4.5, giveBill], [4.8, giveBill], [5.0, { ...me, ...plateHold }],
+    [11.0, { ...me, ...plateHold }], ...walkOut({ ...me, ...plateHold }, 11.0, HX),
+  ], t);
+  const her = P({ x: GXp, y: sy, g: 1, ...DRESSED });
+  const pickHer = kr({ ...her, x: cx - 1.4 * U }, reach(shoulderOf(cx - 1.4 * U, sy, 0.04), cx - 1.08 * U, top - 0.05 * U), { h: 0.3 });
+  const q = anim([
+    [0, { ...her, x: cx - 4.8 * U, w: 1 }], [3.4, { ...her, x: cx - 1.4 * U, w: 1 }, 'l'], [3.6, { ...her, x: cx - 1.4 * U }],
+    [3.9, pickHer], [4.1, pickHer], [4.4, { ...her, x: cx - 1.4 * U, ...plateHold }],
+    [5.4, { ...her, ...plateHold, w: 1 }, 'l'], [5.6, { ...her, ...plateHold }],
+    [11.0, { ...her, ...plateHold }], ...walkOut({ ...her, ...plateHold }, 11.0, GXp),
+  ], t);
+  // server behind the counter with a ladle, moves along to serve her plate
+  const SXs = t < 8.0 ? cx + 1.9 * U : cx + 1.9 * U - 0.5 * U * ease(cl((t - 8.0) / 0.5));
+  const myPlate = (fr) => [fr.hand1[0] + 0.13 * U, fr.hand1[1] + 0.02 * U];
+  const g = friend(q, now, LUNCH_FRIEND);
+  const f = figure(p, now);
+  const mp = myPlate(f), hp = [g.hand1[0] + 0.13 * U, g.hand1[1] + 0.02 * U];
+  const tray = (i) => [cx + trays[i][0] * U, top - 0.12 * U];
+  const route = [[5.2, tray(0)], [5.6, mp], [6.0, tray(1)], [6.4, mp], [6.8, tray(2)], [7.3, mp], [7.7, tray(0)],
+    [8.6, hp], [9.0, tray(1)], [9.4, hp], [9.8, tray(2)], [10.3, hp], [10.7, null]];
+  let target = null;
+  for (let i = 0; i < route.length - 1; i++) {
+    if (t >= route[i][0] && t < route[i + 1][0] && route[i + 1][1]) {
+      const u = ease((t - route[i][0]) / (route[i + 1][0] - route[i][0])), a = route[i][1], b = route[i + 1][1];
+      target = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(PI * u) * 0.12 * U];
+    }
+  }
+  const srvBase = P({ x: SXs, y: sy, g: 1, f: -1, ...DRESSED });
+  const takesBill = t > 4.5 && t < 5.0;
+  const srvP = target ? kr(srvBase, reachL(SXs, sy, 0.04, target[0], target[1]), { h: 0.35 })
+    : takesBill ? kr(srvBase, reachL(SXs, sy, 0.04, f.hand2[0], f.hand2[1]), { h: 0.2 }) : srvBase;
+  const srv = dimPerson(srvP, now, { shirt: '235,235,235', hair: 'short' }, 0.55);
+  if (target) { ctx.save(); propStyle(0.8); L(srv.hand1[0], srv.hand1[1], srv.hand1[0] - 0.05 * U, srv.hand1[1] + 0.12 * U); ctx.restore(); }
+  // plates and food
+  const food = (t0) => ({ rice: cl((t - t0[0]) / 0.2), roti: cl((t - t0[1]) / 0.2), gravy: cl((t - t0[2]) / 0.2) });
+  if (t < 2.8) {} else foodPlate(mp[0], mp[1], food([5.6, 6.4, 7.3]));
+  if (t >= 4.0) foodPlate(hp[0], hp[1], food([8.6, 9.4, 10.3]));
+  if (t < 2.6) billSlip(f.hand1[0], f.hand1[1] + 0.1 * U); // bill from the cash counter, moved to the other hand to take a plate
+  else if (t < 4.6) billSlip(f.hand2[0], f.hand2[1] + 0.1 * U); else if (t < 5.0) billSlip(srv.hand1[0], srv.hand1[1]);
+  say('Bhaiya, 2 chicken thali', f.head[0], f.head[1] - 0.35 * U, t, 4.4, 1.5);
+  say('Thank you!', f.head[0], f.head[1] - 0.35 * U, t, 10.6, 1.2);
+  say('Thanks bhaiya', g.head[0], g.head[1] - 0.35 * U, t, 10.9, 1.2, '245,220,160');
+}
+
+/* ---- 1:16 PM lunch at a table, talking while eating ---- */
+function sceneLunch(t, now) {
+  canteenBg(now);
+  const DT = F - 0.81 * U, sy = SY();
+  windowView(cx - 3.6 * U, F - 2.7 * U, 1.4 * U, 1.0 * U, now, 1);
+  ctx.save(); propStyle(0.55);
+  ctx.strokeRect(cx - 0.6 * U, DT, 1.2 * U, 0.06 * U); L(cx - 0.5 * U, DT + 0.06 * U, cx - 0.5 * U, F); L(cx + 0.5 * U, DT + 0.06 * U, cx + 0.5 * U, F);
+  L(cx - 1.35 * U, F - 0.47 * U, cx - 0.8 * U, F - 0.47 * U); L(cx - 1.35 * U, F - 0.47 * U, cx - 1.35 * U, F - 1.3 * U); L(cx - 1.3 * U, F - 0.47 * U, cx - 1.3 * U, F); L(cx - 0.85 * U, F - 0.47 * U, cx - 0.85 * U, F);
+  L(cx + 0.8 * U, F - 0.47 * U, cx + 1.35 * U, F - 0.47 * U); L(cx + 1.35 * U, F - 0.47 * U, cx + 1.35 * U, F - 1.3 * U); L(cx + 0.85 * U, F - 0.47 * U, cx + 0.85 * U, F); L(cx + 1.3 * U, F - 0.47 * U, cx + 1.3 * U, F);
+  ctx.restore();
+  const seatY = F - 0.5 * U, MX = cx - 1.05 * U, GX = cx + 1.05 * U;
+  const plateHold = { fa: 1, ua1: 0.35, la1: 1.9 };
+  const sitPose = (x, f) => P({ x, y: seatY, t: 0.1, f, ...DRESSED, ua1: 0.35, la1: 0.9, ua2: 0.3, la2: 0.85, th1: PI / 2, sh1: 0, th2: PI / 2 - 0.08, sh2: -0.04 });
+  const mySit = sitPose(MX, 1), herSit = sitPose(GX, -1);
+  const myPlate = [cx - 0.33 * U, DT - 0.03 * U], herPlate = [cx + 0.33 * U, DT - 0.03 * U];
+  const rMe = reach(shoulderOf(MX, seatY, 0.1), myPlate[0] - 0.13 * U, myPlate[1]);
+  const rHer = reachL(GX, seatY, 0.1, herPlate[0] + 0.13 * U, herPlate[1]);
+  const meAt = { ...mySit, ua1: rMe.ua, la1: rMe.la, h: 0.3 }, herAt = { ...herSit, ua1: rHer.ua, la1: rHer.la, h: 0.3 };
+  const mouth = (b) => ({ ...b, ua1: 0.95, la1: 3.35, h: -0.05 });
+  const bites = (b, at, starts) => starts.flatMap((s0) => [[s0, at], [s0 + 0.4, mouth(b)], [s0 + 0.8, at]]);
+  const myBites = [5.2, 7.4, 10.6, 13.0, 16.2, 19.4, 22.4], herBites = [6.2, 9.0, 11.8, 14.6, 17.8, 20.8, 23.6];
+  const p = anim([
+    [0, { ...P({ x: MX, y: sy, g: 1, ...DRESSED, ...plateHold }), x: cx - 4.0 * U, w: 1 }], [2.4, { ...P({ x: MX, y: sy, g: 1, ...DRESSED, ...plateHold }), w: 1 }, 'l'],
+    [2.6, P({ x: MX, y: sy, g: 1, ...DRESSED, ...plateHold })], [3.3, { ...mySit, ...plateHold }], [3.8, meAt], [4.1, mySit],
+    ...bites(mySit, meAt, myBites), [24.4, mySit],
+  ], t);
+  const q = anim([
+    [0, { ...P({ x: GX, y: sy, g: 1, ...DRESSED, ...plateHold }), x: cx - 4.8 * U, w: 1 }], [3.2, { ...P({ x: GX, y: sy, g: 1, ...DRESSED, ...plateHold }), w: 1 }, 'l'],
+    [3.4, P({ x: GX, y: sy, g: 1, ...DRESSED, ...plateHold })], [3.7, P({ x: GX, y: sy, g: 1, f: -1, ...DRESSED, ...plateHold })],
+    [4.3, { ...herSit, ...plateHold }], [4.8, herAt], [5.1, herSit],
+    ...bites(herSit, herAt, herBites), [25.6, herSit],
+  ], t);
+  const g = friend(q, now, LUNCH_FRIEND);
+  const f = figure(p, now);
+  const eaten = (list) => list.filter((s0) => t > s0 + 0.4).length / list.length;
+  const left = (e) => ({ rice: 1 - 0.9 * e, roti: 1 - e, gravy: 1 - 0.8 * e });
+  if (t < 3.8) foodPlate(f.hand1[0] + 0.13 * U, f.hand1[1] + 0.02 * U, left(0)); else foodPlate(myPlate[0], myPlate[1], left(eaten(myBites)));
+  if (t < 4.8) foodPlate(g.hand1[0] + (q.f < 0 ? -1 : 1) * 0.13 * U, g.hand1[1] + 0.02 * U, left(0)); else foodPlate(herPlate[0], herPlate[1], left(eaten(herBites)));
+  const lines = [
+    [5.8, 'me', 'Aaj meeting 11 baje tak chali'], [7.9, 'her', 'Haha, humari bhi!'], [10.0, 'me', 'Chicken aaj mast hai'],
+    [12.2, 'her', 'Haan, gravy best hai'], [14.2, 'me', 'Weekend pe kya plan?'], [16.6, 'her', 'Movie chalein?'],
+    [18.6, 'me', 'Pakka! Saturday?'], [21.2, 'her', 'Done 😄'], [23.0, 'me', 'haha'],
+  ];
+  lines.forEach(([t0, who, s]) => (who === 'me' ? say(s, f.head[0], f.head[1] - 0.35 * U, t, t0, 1.7) : say(s, g.head[0], g.head[1] - 0.35 * U, t, t0, 1.7, '245,220,160')));
 }
 
 /* ---------- scroll + loop ---------- */
