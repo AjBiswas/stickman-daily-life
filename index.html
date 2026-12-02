@@ -2664,10 +2664,13 @@ function sceneCanteenBill(t, now) {
   const moving = steps.some((s0) => t > s0 && t < s0 + 0.8);
   const queueStyles = [{ shirt: '180,140,200' }, { shirt: '150,180,150', hair: 'long' }, { shirt: '200,170,130', hair: 'short' }];
   queueStyles.forEach((st, i) => {
-    const slot = i - adv;
-    if (slot < -3) return;
-    const x = slot >= 0 ? X0 - slot * GAP : X0 + (-slot) * 2.2 * U;
-    dimPerson(P({ x, y: sy, g: 1, ...DRESSED, w: moving || slot < 0 ? 1 : 0 }), now, st, 0.45);
+    const dep = steps[i]; // done at the counter: takes the bill and walks on to the food counter
+    let x, w;
+    if (t < dep) { x = X0 - (i - adv) * GAP; w = moving ? 1 : 0; }
+    else { x = X0 + (t - dep) * 1.6 * U; w = 1; }
+    if (x > VR + U) return;
+    const r = dimPerson(P({ x, y: sy, g: 1, ...DRESSED, w, ...CARRY }), now, st, 0.45);
+    if (t >= dep) { ctx.save(); ctx.globalAlpha *= 0.5; billSlip(r.hand1[0], r.hand1[1] + 0.1 * U); ctx.restore(); }
   });
   const mySlot = 3 - adv, herSlot = 4 - adv;
   const myX = t < 2.4 ? cx - 3.6 * U + (X0 - 3 * GAP - (cx - 3.6 * U)) * (t / 2.4) : X0 - mySlot * GAP;
@@ -2746,11 +2749,21 @@ function sceneFoodCounter(t, now) {
   const f = figure(p, now);
   const mp = myPlate(f), hp = [g.hand1[0] + 0.13 * U, g.hand1[1] + 0.02 * U];
   const tray = (i) => [cx + trays[i][0] * U, top - 0.12 * U];
-  const route = [[5.2, tray(0)], [5.6, mp], [6.0, tray(1)], [6.4, mp], [6.8, tray(2)], [7.3, mp], [7.7, tray(0)],
+  // the person ahead (from the billing line) is being served first
+  const A = { shirt: '200,170,130', hair: 'short' }, B = { shirt: '150,180,150', hair: 'long' };
+  const aX = t < 2.6 ? cx + 0.6 * U : cx + 0.6 * U + (t - 2.6) * 1.6 * U;
+  const aP = P({ x: aX, y: sy, g: 1, ...DRESSED, fa: 1, ua1: 0.35, la1: 1.9, w: t > 2.6 ? 1 : 0 });
+  const bX = cx + 1.6 * U + t * 1.6 * U;
+  const pa = aX < VR + U ? dimPerson(aP, now, A, 0.45) : null;
+  if (bX < VR + U) { const pb = dimPerson(P({ x: bX, y: sy, g: 1, ...DRESSED, fa: 1, ua1: 0.35, la1: 1.9, w: 1 }), now, B, 0.45);
+    ctx.save(); ctx.globalAlpha *= 0.5; foodPlate(pb.hand1[0] + 0.13 * U, pb.hand1[1] + 0.02 * U, { rice: 1, roti: 1, gravy: 1 }); ctx.restore(); }
+  const ap = pa ? [pa.hand1[0] + 0.13 * U, pa.hand1[1] + 0.02 * U] : null;
+  const early = ap ? [[0.2, tray(0)], [0.6, ap], [0.9, tray(1)], [1.3, ap], [1.6, tray(2)], [2.1, ap], [2.4, null]] : [];
+  const route = [...early, [5.2, tray(0)], [5.6, mp], [6.0, tray(1)], [6.4, mp], [6.8, tray(2)], [7.3, mp], [7.7, tray(0)],
     [8.6, hp], [9.0, tray(1)], [9.4, hp], [9.8, tray(2)], [10.3, hp], [10.7, null]];
   let target = null;
   for (let i = 0; i < route.length - 1; i++) {
-    if (t >= route[i][0] && t < route[i + 1][0] && route[i + 1][1]) {
+    if (t >= route[i][0] && t < route[i + 1][0] && route[i][1] && route[i + 1][1]) {
       const u = ease((t - route[i][0]) / (route[i + 1][0] - route[i][0])), a = route[i][1], b = route[i + 1][1];
       target = [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - Math.sin(PI * u) * 0.12 * U];
     }
@@ -2765,6 +2778,7 @@ function sceneFoodCounter(t, now) {
   const food = (t0) => ({ rice: cl((t - t0[0]) / 0.2), roti: cl((t - t0[1]) / 0.2), gravy: cl((t - t0[2]) / 0.2) });
   if (t < 2.8) {} else foodPlate(mp[0], mp[1], food([5.6, 6.4, 7.3]));
   if (t >= 4.0) foodPlate(hp[0], hp[1], food([8.6, 9.4, 10.3]));
+  if (ap) { ctx.save(); ctx.globalAlpha *= 0.5; foodPlate(ap[0], ap[1], food([0.6, 1.3, 2.1])); ctx.restore(); }
   if (t < 2.6) billSlip(f.hand1[0], f.hand1[1] + 0.1 * U); // bill from the cash counter, moved to the other hand to take a plate
   else if (t < 4.6) billSlip(f.hand2[0], f.hand2[1] + 0.1 * U); else if (t < 5.0) billSlip(srv.hand1[0], srv.hand1[1]);
   speak(f, 'Bhaiya, 2 chicken thali', t, 4.4, 1.5, '255,255,255', 0.35);
