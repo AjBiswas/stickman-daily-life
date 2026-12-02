@@ -306,6 +306,12 @@ function mug(x, y, fill, tilt = 0) {
 }
 
 // bedroom layout shared by scene 1 and 2
+function phoneOnShelf(charging) {
+  ctx.save(); ctx.fillStyle = 'rgba(30,32,38,1)'; propStyle(0.85);
+  ctx.fillRect(cx + 1.55 * U, F - 1.53 * U, 0.1 * U, 0.18 * U); ctx.strokeRect(cx + 1.55 * U, F - 1.53 * U, 0.1 * U, 0.18 * U);
+  if (charging) { ctx.fillStyle = 'rgba(80,230,120,0.9)'; ctx.fillRect(cx + 1.58 * U, F - 1.46 * U, 0.04 * U, 0.05 * U); }
+  ctx.restore();
+}
 function bedroom() {
   const bx = cx - 1.6 * U, bw = 2.5 * U, my = F - 0.5 * U;
   ctx.save(); propStyle();
@@ -330,6 +336,12 @@ function bedroom() {
     L(xl, wy0 - 0.08 * U, xl + Math.sin(i + 1) * 0.03 * U, wy1 + 0.3 * U);
     L(xr, wy0 - 0.08 * U, xr - Math.sin(i + 1) * 0.03 * U, wy1 + 0.3 * U);
   }
+  ctx.restore();
+  // phone charging shelf on the wall (socket above, cable down to the phone)
+  ctx.save(); propStyle(0.55);
+  L(cx + 1.42 * U, F - 1.35 * U, cx + 1.78 * U, F - 1.35 * U); L(cx + 1.46 * U, F - 1.35 * U, cx + 1.46 * U, F - 1.28 * U);
+  ctx.strokeRect(cx + 1.7 * U, F - 1.85 * U, 0.1 * U, 0.12 * U);
+  ctx.beginPath(); ctx.moveTo(cx + 1.75 * U, F - 1.73 * U); ctx.quadraticCurveTo(cx + 1.78 * U, F - 1.5 * U, cx + 1.62 * U, F - 1.36 * U); ctx.stroke();
   ctx.restore();
   return { bx, bw, my, clock: [bx - 0.34 * U, my - 0.18 * U] };
 }
@@ -361,15 +373,17 @@ const scenes = [
   { title: 'Neend se uthna', span: 2.6, draw: sceneWake,
     clock: [[0, T(7, 59, 52)], [1.8, T(8, 0)], [2.9, T(8, 0, 20)], [4.4, T(8, 1, 30)], [7.1, T(8, 4, 30)], [9, T(8, 5)]] },
   { title: 'Sabse pehle… phone check', span: 2.6, draw: scenePhone,
-    clock: [[0, T(8, 5)], [2.3, T(8, 5, 20)], [6.6, T(8, 16, 30)], [8.2, T(8, 17, 30)], [16, T(8, 20)]] },
+    clock: [[0, T(8, 5)], [2.3, T(8, 5, 20)], [6.6, T(8, 16, 30)], [9.5, T(8, 18)], [18.5, T(8, 20)]] },
   { title: 'Coffee banana', span: 3.9, draw: sceneCoffee,
     clock: [[0, T(8, 20)], [2.2, T(8, 20, 15)], [3.6, T(8, 20, 40)], [5.9, T(8, 23, 30)], [7.5, T(8, 24, 30)], [9, T(8, 25)]] },
   { title: 'Balcony ke paas, pehli sip', span: 2.6, draw: sceneSip,
     clock: [[0, T(8, 25)], [4.2, T(8, 25, 40)], [15, T(8, 37)], [16.9, T(8, 38)], [18.9, T(8, 38, 40)], [28, T(8, 40)]] },
   { title: 'Laptop on, din shuru', span: 2.4, draw: sceneLaptop,
     clock: [[0, T(8, 40)], [5.2, T(8, 41)], [13, T(8, 58)], [14.2, T(8, 58, 30)], [22, T(9, 0)]] },
+  { title: 'Phone charging se nikala', span: 2.6, draw: scenePhonePick,
+    clock: [[0, T(9, 0)], [2.8, T(9, 0, 15)], [5.3, T(9, 0, 30)], [14.3, T(9, 1)]] },
   { title: 'Bathroom, fresh hona', span: 2.5, draw: sceneBath,
-    clock: [[0, T(9, 0)], [2.2, T(9, 0, 20)], [6.4, T(9, 7)], [8.9, T(9, 8)], [10.8, T(9, 9)], [11.8, T(9, 9, 40)], [15.0, T(9, 11)], [17.6, T(9, 12)], [19.0, T(9, 12, 30)], [19.6, T(9, 13)], [24.0, T(9, 18)], [25.0, T(9, 18, 30)], [34, T(9, 20)]] },
+    clock: [[0, T(9, 1)], [2.2, T(9, 1, 20)], [6.4, T(9, 8)], [9.8, T(9, 9)], [11.7, T(9, 10)], [12.7, T(9, 10, 40)], [15.9, T(9, 12)], [18.5, T(9, 13)], [19.9, T(9, 13, 30)], [20.5, T(9, 14)], [24.9, T(9, 18)], [25.9, T(9, 18, 30)], [29.2, T(9, 19)], [38.2, T(9, 20)]] },
   { title: 'Geela towel balcony pe', span: 2.6, draw: sceneBalcony,
     clock: [[0, T(9, 20)], [2.2, T(9, 20, 10)], [4.4, T(9, 20, 30)], [5.8, T(9, 21)], [8.8, T(9, 21, 30)], [10.2, T(9, 21, 45)], [19, T(9, 22)]] },
   { title: 'Shirt-pant iron', span: 2.6, draw: sceneIron,
@@ -458,20 +472,24 @@ function scenePhone(t, now) {
   const grab = { ...seat, t: -0.3, ua1: r.ua, la1: r.la, h: 0.3 };
   const hold = { ...seat, t: 0.12, ua1: 0.35, la1: 2.45, ua2: 0.42, la2: 2.3, h: 0.55 };
   const standS = P({ x: hx + 0.55 * U, y: F - 1.02 * U, g: 1 });
+  const CHX = cx + 1.2 * U, rShelf = reach(shoulderOf(CHX, F - 1.02 * U, 0.04), cx + 1.6 * U, F - 1.4 * U);
+  const carryP = { ...standS, ua1: 0.35, la1: 1.9 };
   const p = anim([[0, seat], [0.7, seat], [1.3, grab], [1.5, grab], [2.3, hold], [6.6, hold],
-    [7.4, { ...seat, ua1: 0.15, la1: 0.25 }], // phone into pocket
-    [8.2, standS], [8.6, standS],
-    [9.2, { ...standS, x: standS.x + 0.6 * U, w: 1 }, 'l'],
-    [16, { ...standS, x: standS.x + 12 * U, w: 1 }, 'l']], t); // walks out to the right
+    [7.4, carryP],                                                       // battery 18%: gets up with the phone
+    [8.2, { ...carryP, x: CHX, w: 1 }, 'l'], [8.4, { ...carryP, x: CHX }],
+    [8.8, kr({ ...standS, x: CHX }, rShelf, { h: 0.2 })], [9.2, kr({ ...standS, x: CHX }, rShelf, { h: 0.2 })], // puts it on charge
+    [9.5, { ...standS, x: CHX }],
+    ...walkOut({ ...standS, x: CHX }, 9.5, CHX)], t);
   if (t > 2.4 && t < 6.6) p.la1 += 0.06 * Math.sin(now * 9);
   const ga = cl((t - 1.8) / 0.6) * (1 - cl((t - 6.6) / 0.6));
   // glow drawn behind figure, position from previous frame estimate
   const f = figure(p, now);
+  if (t >= 9.0) phoneOnShelf(true);
   let ph;
   if (t < 1.4) {
     ph = phoneBed;
     ctx.save(); propStyle(0.9); ctx.strokeRect(ph[0] - 0.09 * U, ph[1] - 0.025 * U, 0.18 * U, 0.03 * U); ctx.restore();
-  } else if (t < 7.4) {
+  } else if (t < 9.0) {
     ph = [f.hand1[0] + 0.03 * U, f.hand1[1] - 0.08 * U];
     ctx.save(); ctx.translate(ph[0], ph[1]); ctx.rotate(-0.4);
     ctx.fillStyle = ga > 0 ? `rgba(170,200,225,${0.25 + 0.35 * ga})` : '#000';
@@ -960,6 +978,29 @@ function sceneOmelette(t, now) {
   if (t > 18.3 && t < 19.5) txt('yum!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 18.3) / 1.2) * 0.85);
 }
 
+/* ---- 9:00 phone off the charger ---- */
+function scenePhonePick(t, now) {
+  const { clock: ck } = bedroom();
+  clock(ck[0], ck[1], false, now);
+  const sy = SY(), CHX = cx + 1.2 * U;
+  const st = P({ x: CHX, y: sy, g: 1 });
+  const rS = reach(shoulderOf(CHX, sy, 0.04), cx + 1.6 * U, F - 1.4 * U);
+  const p = anim([
+    [0, { ...st, x: cx - 3.0 * U, w: 1 }], [2.6, { ...st, w: 1 }, 'l'], [2.8, st],
+    [3.2, kr(st, rS, { h: 0.2 })], [3.6, kr(st, rS, { h: 0.2 })], [4.0, { ...st, ua1: 0.35, la1: 1.9, h: 0.4 }],
+    [4.6, { ...st, ua1: 0.35, la1: 1.9, h: 0.4 }], [5.0, { ...st, ua1: 0.15, la1: 0.25 }], [5.3, st],
+    ...walkOut(st, 5.3, CHX),
+  ], t);
+  if (t < 3.4) phoneOnShelf(true);
+  const f = figure(p, now);
+  if (t >= 3.4 && t < 5.0) {
+    ctx.save(); ctx.fillStyle = 'rgba(30,32,38,1)'; propStyle(0.85);
+    ctx.fillRect(f.hand1[0] - 0.05 * U, f.hand1[1] - 0.12 * U, 0.1 * U, 0.18 * U); ctx.strokeRect(f.hand1[0] - 0.05 * U, f.hand1[1] - 0.12 * U, 0.1 * U, 0.18 * U);
+    ctx.restore();
+  }
+  if (t > 3.9 && t < 5.0) txt('🔋 82%', f.hand1[0] + 0.25 * U, f.hand1[1] - 0.35 * U, TU * 0.12, Math.sin(PI * (t - 3.9) / 1.1) * 0.9);
+}
+
 /* ---- 9:15 bathroom ---- */
 function sceneBath(t, now) {
   windowView(cx - 1.9 * U, F - 2.75 * U, 0.6 * U, 0.5 * U, now, 1);
@@ -984,7 +1025,7 @@ function sceneBath(t, now) {
   ctx.restore();
 
   // commode (left, under the frosted window): he sits fully dressed scrolling his phone, then flushes
-  const D = 8.6, s = t - D; // s = time of the original brush/shower part
+  const D = 9.5, s = t - D; // s = time of the original brush/shower part
   ctx.save(); propStyle(0.6);
   ctx.strokeRect(cx - 2.32 * U, F - 1.05 * U, 0.15 * U, 0.55 * U);
   L(cx - 2.17 * U, F - 0.47 * U, cx - 1.67 * U, F - 0.47 * U);
@@ -997,10 +1038,15 @@ function sceneBath(t, now) {
   const pocketC = { ...seatC, ua1: 0.15, la1: 0.25 };
   const standC = P({ x: cx - 1.75 * U, y: SY(), g: 1 });
   const flushL = kr({ ...standC, f: -1 }, reachL(standC.x, SY(), 0.04, cx - 2.245 * U, F - 1.08 * U));
+  const SHX = cx - 1.38 * U, SHY = F - 1.3 * U; // small phone shelf on the wall
+  ctx.save(); propStyle(0.55); L(SHX - 0.17 * U, SHY, SHX + 0.17 * U, SHY); L(SHX - 0.13 * U, SHY, SHX - 0.13 * U, SHY + 0.07 * U); ctx.restore();
+  const holdC = { ...seatC, ua1: 0.35, la1: 1.9 }, standH = { ...standC, ua1: 0.35, la1: 1.9 };
+  const putS = kr(standC, reach(shoulderOf(standC.x, SY(), 0.04), SHX, SHY - 0.05 * U), { h: 0.2 });
   const prelude = [
     [0, { ...standC, x: cx - 3.4 * U, w: 1 }], [1.4, { ...standC, w: 1 }, 'l'], [1.6, standC],
-    [2.2, seatC], [2.5, pocketC], [2.9, phoneC], [6.4, phoneC], [6.8, pocketC], [7.1, seatC],
-    [7.5, standC], [7.8, { ...standC, f: -1 }], [8.1, flushL], [8.4, flushL], [8.6, { ...standC, f: -1 }], [8.9, standC],
+    [2.2, seatC], [2.5, pocketC], [2.9, phoneC], [6.4, phoneC], [6.8, holdC], [7.1, holdC],
+    [7.5, standH], [7.9, putS], [8.2, putS], [8.4, standC],          // phone onto the shelf
+    [8.7, { ...standC, f: -1 }], [9.0, flushL], [9.3, flushL], [9.5, { ...standC, f: -1 }], [9.8, standC],
   ];
   const HX = cx - 0.95 * U, sy = SY(), SX = cx + 1.25 * U;
   const stand = P({ x: HX, y: sy, g: 1 });
@@ -1016,13 +1062,18 @@ function sceneBath(t, now) {
   const towel = { ...shower, tw: 1 };
   const p = anim([
     ...prelude,
-    [9.6, { ...stand, w: 1 }, 'l'], [9.8, stand], [10.1, bend], [10.6, bend], // washes hands after the toilet
+    [10.5, { ...stand, w: 1 }, 'l'], [10.7, stand], [11.0, bend], [11.5, bend], // washes hands after the toilet
     [2.2 + D, stand],
     [2.6 + D, cup], [2.8 + D, cup], [3.2 + D, brush], [6.4 + D, brush],
     [6.8 + D, bend], [7.6 + D, bend], [8.0 + D, wash], [8.6 + D, wash], [9.0 + D, stand],
     [10.2 + D, { ...shower, w: 1 }, 'l'], [10.4 + D, shower],
     [11.0 + D, scrub], [15.4 + D, scrub], [15.8 + D, shower], [16.4 + D, towel],
-    ...walkOut(towel, 16.4 + D, SX),
+    // back to the shelf for the phone, then out
+    [16.8 + D, { ...towel, f: -1 }], [18.2 + D, { ...towel, f: -1, x: cx - 1.0 * U, w: 1 }, 'l'], [18.4 + D, { ...towel, f: -1, x: cx - 1.0 * U }],
+    [18.7 + D, kr({ ...towel, f: -1, x: cx - 1.0 * U }, reachL(cx - 1.0 * U, SY(), 0.04, SHX, SHY - 0.05 * U))],
+    [19.0 + D, kr({ ...towel, f: -1, x: cx - 1.0 * U }, reachL(cx - 1.0 * U, SY(), 0.04, SHX, SHY - 0.05 * U))],
+    [19.3 + D, { ...towel, f: -1, x: cx - 1.0 * U }], [19.7 + D, { ...towel, x: cx - 1.0 * U }],
+    ...walkOut({ ...towel, x: cx - 1.0 * U }, 19.7 + D, cx - 1.0 * U),
   ], t);
   if (t > 3.0 && t < 6.3) p.la1 += 0.06 * Math.sin(now * 9); // scrolling the phone
   if (s > 3.2 && s < 6.4) p.la1 += 0.18 * Math.sin(now * 18);
@@ -1039,7 +1090,7 @@ function sceneBath(t, now) {
     ctx.restore();
   }
   const f = figure(p, now);
-  if (t > 2.6 && t < 6.7) { // phone in hand (daytime: dim screen)
+  if (t > 2.6 && t < 8.05) { // phone in hand (daytime: dim screen)
     const ph = [f.hand1[0] + 0.03 * U, f.hand1[1] - 0.08 * U], ga = cl((t - 2.9) / 0.3) * (1 - cl((t - 6.3) / 0.3));
     ctx.save(); ctx.translate(ph[0], ph[1]); ctx.rotate(-0.4);
     ctx.fillStyle = `rgba(170,200,225,${0.25 + 0.35 * ga})`; ctx.fillRect(-0.05 * U, -0.09 * U, 0.1 * U, 0.18 * U);
@@ -1047,13 +1098,17 @@ function sceneBath(t, now) {
     ctx.restore();
     glow(ph[0], ph[1] - 0.1 * U, 0.5 * U, '150,195,235', 0.04 * ga);
   }
-  if (t > 8.2 && t < 9.3) { // flush
-    txt('flush!', cx - 1.9 * U, F - 1.2 * U, TU * 0.13, Math.sin(PI * (t - 8.2) / 1.1) * 0.85);
+  if (t >= 8.05 && t < 18.85 + D) { // phone resting on the shelf
+    ctx.save(); ctx.fillStyle = 'rgba(30,32,38,1)'; propStyle(0.85);
+    ctx.fillRect(SHX - 0.05 * U, SHY - 0.18 * U, 0.1 * U, 0.18 * U); ctx.strokeRect(SHX - 0.05 * U, SHY - 0.18 * U, 0.1 * U, 0.18 * U); ctx.restore();
+  }
+  if (t > 9.1 && t < 10.2) { // flush
+    txt('flush!', cx - 1.9 * U, F - 1.2 * U, TU * 0.13, Math.sin(PI * (t - 9.1) / 1.1) * 0.85);
     ctx.save(); ctx.strokeStyle = 'rgba(150,200,240,0.7)'; ctx.lineWidth = 1.5;
     for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.arc(cx - 1.92 * U, F - 0.38 * U, (0.06 + i * 0.05) * U, now * 8 + i, now * 8 + i + 2.5); ctx.stroke(); }
     ctx.restore();
   }
-  if (t > 10.0 && t < 10.7) { // hand wash
+  if (t > 10.9 && t < 11.6) { // hand wash
     ctx.save(); ctx.strokeStyle = 'rgba(150,200,240,0.8)'; ctx.lineWidth = U * 0.02;
     L(cx - 0.32 * U, ST - 0.14 * U, cx - 0.32 * U, ST + 0.06 * U); ctx.restore();
   }
@@ -1738,6 +1793,7 @@ function sceneCommute(t, now) {
   const pf = 0.35, gap = 2.0 * U;
   for (let k = Math.floor((d * pf - gap) / gap); k <= Math.ceil((d * pf + W + gap) / gap); k++) {
     const x = k * gap - d * pf, h = (2.6 + hash01(k) * 3.2) * U;
+    ctx.fillStyle = 'rgba(0,0,0,1)'; ctx.fillRect(x, F - h, gap * 0.8, h); // solid, so the sun can't show through
     ctx.strokeRect(x, F - h, gap * 0.8, h);
     for (let y = F - h + 0.4 * U; y < F - 0.4 * U; y += 0.55 * U) L(x + 0.2 * U, y, x + gap * 0.6, y);
   }
@@ -1791,8 +1847,8 @@ function sceneCommute(t, now) {
 /* ---- 10:20 office parking ---- */
 function sceneOfficeParking(t, now) {
   t += 2.0; // starts where the ride ended: stopped at the barrier
+  sunAt(cx + 5.2 * U, F - 5.4 * U); // open sky right of the tower, drawn first so the tower hides it
   officeTower(cx - 0.4 * U, 0.35);
-  sunAt(cx + 3.4 * U, F - 4.6 * U);
   const BX = cx - 2.0 * U;
   // guard booth + boom barrier
   ctx.save(); propStyle(0.55);
