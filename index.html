@@ -32,6 +32,7 @@ const canvas = document.getElementById('c');
 const ctx = canvas.getContext('2d');
 const PI = Math.PI;
 let W, H, U, TU, F, cx;
+let ZOOM = 1, MAINX = null, VL = 0, VR = 0; // camera zoom (phones), main character x, visible world edges
 
 function resize() {
   const d = window.devicePixelRatio || 1;
@@ -39,7 +40,7 @@ function resize() {
   canvas.width = W * d; canvas.height = H * d;
   ctx.setTransform(d, 0, 0, d, 0, 0);
   const portrait = W < H; // phones: bigger figure so scenes fill the narrow screen
-  U = portrait ? Math.min(H * 0.06, W / 8.5) : Math.min(H * 0.12, W * 0.075) * 0.58; // figure + props scale (option C)
+  U = portrait ? Math.min(H * 0.06, W / 9) : Math.min(H * 0.12, W * 0.075) * 0.58; // figure + props scale (option C)
   TU = U / 0.58;                         // text unit
   F = H * (portrait ? 0.7 : 0.76);
   cx = W / 2;
@@ -106,6 +107,7 @@ function anim(keys, t) {
 // outfit fields (0..1): pn/pf pant near/far leg, sht shirt, tw towel, sho shoes, bag backpack, hel helmet
 // f = facing (1 right, -1 left; passing through 0 looks like turning around)
 function figure(p, now) {
+  if (ctx.globalAlpha > 0.85) MAINX = p.x; // dim background people are ignored
   const dir = p.f < 0 ? -1 : 1;
   // walking overlay
   if (p.w > 0) {
@@ -221,10 +223,10 @@ function figure(p, now) {
 /* ---------- props ---------- */
 function floor() {
   ctx.save();
-  const g = ctx.createLinearGradient(0, 0, W, 0);
+  const g = ctx.createLinearGradient(VL, 0, VR, 0);
   g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.strokeStyle = g; ctx.lineWidth = 1.5;
-  L(0, F, W, F);
+  L(VL, F, VR, F);
   ctx.restore();
 }
 function glow(x, y, r, color, a) {
@@ -349,41 +351,41 @@ function clock(x, y, ringing, now) {
 // long real-life stretches (scrolling, brewing, sipping) run fast, actions run slow
 const T = (h, m, s = 0) => h * 3600 + m * 60 + s;
 const scenes = [
-  { title: 'Neend se uthna', draw: sceneWake,
+  { title: 'Neend se uthna', span: 2.6, draw: sceneWake,
     clock: [[0, T(7, 59, 52)], [1.8, T(8, 0)], [2.9, T(8, 0, 20)], [4.4, T(8, 1, 30)], [7.1, T(8, 4, 30)], [9, T(8, 5)]] },
-  { title: 'Sabse pehle… phone check', draw: scenePhone,
+  { title: 'Sabse pehle… phone check', span: 2.6, draw: scenePhone,
     clock: [[0, T(8, 5)], [2.3, T(8, 5, 20)], [6.6, T(8, 16, 30)], [8.2, T(8, 17, 30)], [16, T(8, 20)]] },
-  { title: 'Coffee banana', draw: sceneCoffee,
+  { title: 'Coffee banana', span: 3.9, draw: sceneCoffee,
     clock: [[0, T(8, 20)], [2.2, T(8, 20, 15)], [3.6, T(8, 20, 40)], [5.9, T(8, 23, 30)], [7.5, T(8, 24, 30)], [9, T(8, 25)]] },
-  { title: 'Balcony ke paas, pehli sip', draw: sceneSip,
+  { title: 'Balcony ke paas, pehli sip', span: 2.6, draw: sceneSip,
     clock: [[0, T(8, 25)], [4.2, T(8, 25, 40)], [15, T(8, 37)], [16.9, T(8, 38)], [18.9, T(8, 38, 40)], [28, T(8, 40)]] },
-  { title: 'Laptop on, din shuru', draw: sceneLaptop,
+  { title: 'Laptop on, din shuru', span: 2.4, draw: sceneLaptop,
     clock: [[0, T(8, 40)], [5.2, T(8, 41)], [13, T(8, 58)], [14.2, T(8, 58, 30)], [22, T(9, 0)]] },
-  { title: 'Bathroom, fresh hona', draw: sceneBath,
+  { title: 'Bathroom, fresh hona', span: 2.5, draw: sceneBath,
     clock: [[0, T(9, 0)], [2.2, T(9, 0, 20)], [6.4, T(9, 7)], [8.9, T(9, 8)], [10.8, T(9, 9)], [11.8, T(9, 9, 40)], [15.0, T(9, 11)], [17.6, T(9, 12)], [19.0, T(9, 12, 30)], [19.6, T(9, 13)], [24.0, T(9, 18)], [25.0, T(9, 18, 30)], [34, T(9, 20)]] },
-  { title: 'Geela towel balcony pe', draw: sceneBalcony,
+  { title: 'Geela towel balcony pe', span: 2.6, draw: sceneBalcony,
     clock: [[0, T(9, 20)], [2.2, T(9, 20, 10)], [4.4, T(9, 20, 30)], [5.8, T(9, 21)], [8.8, T(9, 21, 30)], [10.2, T(9, 21, 45)], [19, T(9, 22)]] },
-  { title: 'Shirt-pant iron', draw: sceneIron,
+  { title: 'Shirt-pant iron', span: 2.6, draw: sceneIron,
     clock: [[0, T(9, 22)], [2.8, T(9, 22, 20)], [3.4, T(9, 22, 40)], [7.4, T(9, 25)], [9.9, T(9, 26)], [13.8, T(9, 29, 30)], [14.8, T(9, 30)]] },
-  { title: 'Office ke liye ready', draw: sceneWear,
+  { title: 'Office ke liye ready', span: 2.6, draw: sceneWear,
     clock: [[0, T(9, 30)], [4.9, T(9, 32)], [8.4, T(9, 34)], [9.6, T(9, 34, 30)], [18.6, T(9, 35)]] },
-  { title: 'Nashta: bread omelette, dining pe', draw: sceneOmelette,
+  { title: 'Nashta: bread omelette, dining pe', span: 3.9, draw: sceneOmelette,
     clock: [[0, T(9, 35)], [2.5, T(9, 35, 15)], [4.4, T(9, 36)], [5.6, T(9, 38)], [8.8, T(9, 41)], [10.6, T(9, 43)], [14.7, T(9, 43, 40)], [16.6, T(9, 44)], [19.4, T(9, 47)], [23.8, T(9, 47, 40)], [26, T(9, 49)], [28.1, T(9, 49, 20)], [37, T(9, 50)]] },
-  { title: 'Laptop bag pack', draw: scenePack,
+  { title: 'Laptop bag pack', span: 2.4, draw: scenePack,
     clock: [[0, T(9, 50)], [3.0, T(9, 50, 30)], [4.3, T(9, 51)], [5.7, T(9, 51, 40)], [8.0, T(9, 52, 30)], [8.8, T(9, 53)], [10.2, T(9, 54)], [19.2, T(9, 55)]] },
-  { title: 'Shoes pehne, ghar lock', draw: sceneDoor,
+  { title: 'Shoes pehne, ghar lock', span: 2.4, draw: sceneDoor,
     clock: [[0, T(9, 55)], [2.6, T(9, 55, 15)], [5.9, T(9, 57)], [8.9, T(9, 58)], [11.2, T(9, 58, 40)], [14.0, T(9, 59, 20)], [24, T(10, 0)]] },
-  { title: 'Parking se cruiser nikali, office chalo', draw: sceneBike,
+  { title: 'Parking se cruiser nikali, office chalo', span: 4.8, draw: sceneBike,
     clock: [[0, T(10, 0)], [3.4, T(10, 0, 50)], [4.8, T(10, 1, 10)], [6.4, T(10, 1, 50)], [7.6, T(10, 2)], [8.4, T(10, 2, 10)], [25, T(10, 3)]] },
-  { title: 'Office ki taraf ride', draw: sceneCommute,
+  { title: 'Office ki taraf ride', span: 2.5, draw: sceneCommute,
     clock: [[0, T(10, 3)], [4, T(10, 5)], [5, T(10, 6)], [8, T(10, 9)], [9, T(10, 10)], [14, T(10, 17)], [15, T(10, 18)], [20, T(10, 20)]] },
-  { title: 'Office parking', draw: sceneOfficeParking,
+  { title: 'Office parking', span: 3.3, draw: sceneOfficeParking,
     clock: [[0, T(10, 20)], [2.4, T(10, 20, 20)], [6, T(10, 21)], [9.6, T(10, 21, 40)], [18.6, T(10, 22)]] },
-  { title: 'Office gate, ID card se entry', draw: sceneOfficeGate,
+  { title: 'Office gate, ID card se entry', span: 2.2, draw: sceneOfficeGate,
     clock: [[0, T(10, 22)], [2.8, T(10, 22, 30)], [4.4, T(10, 23)], [13.4, T(10, 24)]] },
-  { title: 'Lift se 7th floor', draw: sceneLift,
+  { title: 'Lift se 7th floor', span: 3, draw: sceneLift,
     clock: [[0, T(10, 24)], [2.4, T(10, 24, 15)], [4, T(10, 24, 40)], [6.3, T(10, 25)], [9, T(10, 26)], [10.6, T(10, 26, 20)], [19.6, T(10, 27)]] },
-  { title: 'Apni seat, 10:30 meeting join', draw: sceneDesk,
+  { title: 'Apni seat, 10:30 meeting join', span: 4.6, draw: sceneDesk,
     clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 20)], [7.6, T(10, 29, 10)], [9.6, T(10, 30)], [60, T(10, 31)]] },
 ];
 function storyTime(i, t) {
@@ -483,7 +485,7 @@ function scenePhone(t, now) {
     ctx.globalAlpha = k * (1 - cl((t - 6.6) / 0.5));
     ctx.font = `${Math.round(TU * 0.13)}px system-ui, "Segoe UI", sans-serif`;
     const w = ctx.measureText(n).width + TU * 0.3, h = TU * 0.3;
-    bxn = Math.min(bxn, W - w - 8); // keep the bubble on screen (phones)
+    bxn = Math.min(bxn, VR - w - 8 / ZOOM); // keep the bubble on screen (phones)
     ctx.fillStyle = 'rgba(15,25,40,0.9)'; ctx.strokeStyle = 'rgba(140,200,255,0.6)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect(bxn, byn - h / 2, w, h, h / 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(n, bxn + TU * 0.15, byn + 1);
@@ -744,7 +746,7 @@ function sceneLaptop(t, now) {
   const lines = ['Today', '• Reply emails (48)', '• Standup at 10:30', '• Finish the report', '• Lunch?'];
   const shown = Math.max(0, Math.floor((t - 5.6) * 16));
   if (shown > 0) {
-    const pw = 2.0 * TU, ph = 1.35 * TU, px = Math.min(cx + 1.25 * U, W - pw - 8), py = DT - ph - 1.0 * U;
+    const pw = 2.0 * TU, ph = 1.35 * TU, px = Math.min(cx + 1.25 * U, VR - pw - 8 / ZOOM), py = DT - ph - 1.0 * U;
     ctx.save();
     ctx.globalAlpha = cl((t - 5.6) / 0.5) * (1 - cl((t - 13) / 0.8));
     ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
@@ -1907,8 +1909,13 @@ function officeDesk(x0, x1, DT, monitor) {
   ctx.save(); propStyle(0.5);
   ctx.strokeRect(x0, DT, x1 - x0, 0.06 * U);
   L(x0 + 0.6 * U, DT + 0.06 * U, x0 + 0.6 * U, F); L(x1 - 0.1 * U, DT + 0.06 * U, x1 - 0.1 * U, F);
-  if (monitor) { ctx.strokeRect(monitor - 0.28 * U, DT - 0.6 * U, 0.56 * U, 0.38 * U); L(monitor, DT - 0.22 * U, monitor, DT); }
+  if (monitor) { // seen from the side: screen faces left, towards the person at the desk
+    ctx.fillStyle = 'rgba(40,42,48,1)'; ctx.fillRect(monitor, DT - 0.62 * U, 0.05 * U, 0.42 * U); ctx.strokeRect(monitor, DT - 0.62 * U, 0.05 * U, 0.42 * U);
+    L(monitor + 0.05 * U, DT - 0.4 * U, monitor + 0.14 * U, DT - 0.4 * U); L(monitor + 0.14 * U, DT - 0.4 * U, monitor + 0.14 * U, DT); L(monitor + 0.02 * U, DT, monitor + 0.26 * U, DT);
+    ctx.strokeStyle = 'rgba(195,215,235,0.9)'; L(monitor, DT - 0.6 * U, monitor, DT - 0.22 * U);
+  }
   ctx.restore();
+  if (monitor) glow(monitor - 0.15 * U, DT - 0.42 * U, 0.6 * U, '150,195,235', 0.06);
 }
 function officeChair(x) {
   ctx.save(); propStyle(0.55);
@@ -1943,9 +1950,9 @@ function sceneDesk(t, now) {
   ctx.restore();
   for (const lx of [cx - 2.6 * U, cx, cx + 2.6 * U]) { glow(lx, F - 3.2 * U, 1.6 * U, '255,240,215', 0.07); ctx.save(); propStyle(0.5); L(lx - 0.3 * U, F - 3.28 * U, lx + 0.3 * U, F - 3.28 * U); ctx.restore(); }
   // colleagues at their desks
-  officeDesk(cx - 3.8 * U, cx - 2.0 * U, DT, cx - 2.7 * U);
+  officeDesk(cx - 3.8 * U, cx - 2.0 * U, DT, cx - 3.15 * U);
   seatedColleague(cx - 4.1 * U, DT, now, 0);
-  officeDesk(cx + 2.9 * U, cx + 4.6 * U, DT, cx + 3.9 * U);
+  officeDesk(cx + 2.9 * U, cx + 4.6 * U, DT, cx + 3.55 * U);
   seatedColleague(cx + 2.6 * U, DT, now, 2);
   // his desk + chair
   officeDesk(cx + 0.1 * U, cx + 2.0 * U, DT, 0);
@@ -2004,7 +2011,7 @@ function sceneDesk(t, now) {
   }
   // meeting window on the laptop screen
   if (t > 7.8) {
-    const pw = 2.4 * TU, ph = 1.7 * TU, px = Math.min(cx + 1.25 * U, W - pw - 8), py = DT - ph - 1.0 * U;
+    const pw = 2.4 * TU, ph = 1.7 * TU, px = Math.min(cx + 1.25 * U, VR - pw - 8 / ZOOM), py = DT - ph - 1.0 * U;
     ctx.save(); ctx.globalAlpha *= cl((t - 7.8) / 0.5);
     ctx.fillStyle = 'rgba(10,20,35,0.88)'; ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill(); ctx.stroke();
@@ -2012,7 +2019,7 @@ function sceneDesk(t, now) {
     if (t < 9.6) {
       ctx.fillText('Daily Standup · 10:30', px + 0.15 * TU, py + 0.25 * TU);
       ctx.font = `300 ${Math.round(TU * 0.12)}px system-ui, "Segoe UI", sans-serif`; ctx.fillStyle = '#fff';
-      ctx.fillText('Boss, Riya, Arjun are waiting…', px + 0.15 * TU, py + 0.55 * TU);
+      ctx.fillText('Boss, Kavya, Arjun are waiting…', px + 0.15 * TU, py + 0.55 * TU);
       const press = t > 9.2;
       ctx.fillStyle = press ? 'rgba(60,200,110,1)' : 'rgba(40,150,85,1)';
       ctx.beginPath(); ctx.roundRect(px + 0.15 * TU, py + 0.85 * TU, 0.8 * TU, 0.32 * TU, 6); ctx.fill();
@@ -2020,7 +2027,7 @@ function sceneDesk(t, now) {
     } else {
       ctx.fillStyle = 'rgba(255,80,70,1)'; ctx.beginPath(); ctx.arc(px + 0.2 * TU, py + 0.22 * TU, 0.05 * TU, 0, PI * 2); ctx.fill();
       ctx.fillStyle = '#bfe3ff'; ctx.fillText('Daily Standup · live', px + 0.32 * TU, py + 0.22 * TU);
-      const names = ['Boss', 'Riya', 'Arjun', 'You'];
+      const names = ['Boss', 'Kavya', 'Arjun', 'You'];
       const speaking = t < 10.4 ? 0 : t < 12.4 ? 3 : 1 + Math.floor(now / 3) % 2;
       names.forEach((n, i) => {
         const tx = px + 0.12 * TU + (i % 2) * 1.12 * TU, ty = py + 0.42 * TU + Math.floor(i / 2) * 0.62 * TU;
@@ -2059,7 +2066,10 @@ function showTime(t) {
   if (txt !== lastTxt) { timeEl.textContent = txt; lastTxt = txt; }
 }
 let cur = -1, start = performance.now();
+const MARGIN = () => (W < H ? 1.3 : 1.1); // phones get extra room around each scene
+function baseZoom(i) { return Math.min(1, (W / 2) / ((scenes[i].span || 3) * MARGIN() * U)); }
 function setScene(i) {
+  MAINX = null; ZOOM = baseZoom(i);
   cur = i; start = performance.now();
   storySec = storyTime(i, 0); showTime(0);
   cap.querySelector('.title').textContent = scenes[i].title;
@@ -2074,15 +2084,25 @@ addEventListener('scroll', () => {
 canvas.addEventListener('click', () => setScene(cur)); // replay
 setScene(0);
 
+let lastMs = 0;
 function frame(ms) {
+  const dt = Math.min(0.1, (ms - lastMs) / 1000); lastMs = ms;
   const now = ms / 1000, t = (ms - start) / 1000;
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const span = (scenes[cur].span || 3) * MARGIN() * U;
+  let half = span;
+  if (MAINX !== null) half = Math.max(half, Math.min(Math.abs(MAINX - cx) + 0.9 * U, span * 1.35));
+  ZOOM += (Math.min(1, (W / 2) / half) - ZOOM) * Math.min(1, dt * 1.2);
+  VL = cx - (W / 2) / ZOOM; VR = cx + (W / 2) / ZOOM;
+  TU = U / 0.58 / ZOOM; // text keeps its on-screen size while zoomed out
+  ctx.save(); ctx.translate(cx, F); ctx.scale(ZOOM, ZOOM); ctx.translate(-cx, -F);
   ctx.globalAlpha = cl(t / 0.6);
   roomLight();
   floor();
   storySec = storyTime(cur, t); showTime(t);
   scenes[cur].draw(t, now);
+  ctx.restore();
   ctx.globalAlpha = 1;
   requestAnimationFrame(frame);
 }
