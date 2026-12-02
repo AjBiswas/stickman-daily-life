@@ -2641,16 +2641,16 @@ function campusView(k, now) {
   ctx.lineWidth *= 2; L(WX, F - 2.6 * U, WX, F - 6 * U); ctx.lineWidth /= 2;
   L(WX, F - 2.65 * U, WX + 1.0 * U, F - 2.65 * U);
   propStyle(0.3);
-  ctx.fillStyle = 'rgba(14,16,22,1)'; ctx.fillRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
-  ctx.strokeRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
-  for (let y = F - 3.6 * U; y < F - 0.4 * U; y += 0.6 * U) L(cx + 3.5 * U, y, cx + 5.5 * U, y);
+  ctx.fillStyle = 'rgba(14,16,22,1)'; ctx.fillRect(cx + 3.0 * U, F - 4.0 * U, 1.6 * U, 4.0 * U);
+  ctx.strokeRect(cx + 3.0 * U, F - 4.0 * U, 1.6 * U, 4.0 * U);
+  for (let y = F - 3.6 * U; y < F - 0.4 * U; y += 0.6 * U) L(cx + 3.1 * U, y, cx + 4.5 * U, y);
   propStyle(0.45);
   L(cx + 2.4 * U, F, cx + 2.4 * U, F - 1.1 * U);
   ctx.fillStyle = 'rgba(50,95,55,0.85)'; ctx.beginPath(); ctx.arc(cx + 2.4 * U, F - 1.55 * U, 0.5 * U, 0, PI * 2); ctx.fill(); ctx.stroke();
   L(cx + 0.9 * U, F - 0.45 * U, cx + 1.7 * U, F - 0.45 * U); L(cx + 1.0 * U, F - 0.45 * U, cx + 1.0 * U, F); L(cx + 1.6 * U, F - 0.45 * U, cx + 1.6 * U, F);
   ctx.restore();
   txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TW() * 0.13, 0.75, 'right');
-  txt('B-WING', cx + 4.5 * U, F - 4.2 * U, TW() * 0.11, 0.6);
+  txt('B-WING', cx + 3.8 * U, F - 4.2 * U, TW() * 0.11, 0.6);
   ctx.restore();
 }
 function canteenBg(now, glass = false) {
