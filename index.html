@@ -17,7 +17,7 @@
   #dots { position: fixed; right: 3vw; top: 50%; transform: translateY(-50%); z-index: 3; display: flex; flex-direction: column; gap: 14px; }
   #dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: transparent; padding: 0; cursor: pointer; }
   #dots button.on { background: #fff; }
-  @media (max-width: 600px) { #dots { right: 6px; gap: 6px; } #dots button { width: 6px; height: 6px; } }
+  @media (max-width: 600px) { #dots { display: none; } } /* phones: the scene counter next to the time replaces the dots */
   #hint { position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13px; letter-spacing: .3em; color: rgba(255,255,255,.45); pointer-events: none; transition: opacity .5s; }
 </style>
 </head>
@@ -46,7 +46,7 @@ function resize() {
   const portrait = W < H; // phones: bigger figure so scenes fill the narrow screen
   U = portrait ? Math.min(H * 0.075, W / 6.5) : Math.min(H * 0.12, W * 0.075) * 0.58; // figure + props scale (option C)
   TU = U / 0.58;                         // text unit
-  F = H * (portrait ? 0.7 : 0.76);
+  F = H * (portrait ? 0.64 : 0.76);
   cx = W / 2;
 }
 addEventListener('resize', resize);
@@ -2688,7 +2688,7 @@ function canteenBg(now) {
   ctx.restore();
   for (const lx of [cx - 2.0 * U, cx + 0.5 * U, cx + 3.0 * U]) glow(lx, F - 3.1 * U, 1.6 * U, '255,235,200', 0.08);
   ctx.save(); propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U); ctx.restore();
-  txt('CANTEEN', cx - 4.6 * U, F - 3.45 * U, TU * 0.14, 0.7);
+  txt('CANTEEN', Math.max(cx - 5.4 * U, VL + 0.3 * TU), F - 3.45 * U, TU * 0.14, 0.7, 'left');
 }
 function sceneCanteenBill(t, now) {
   canteenBg(now);
@@ -2899,7 +2899,7 @@ const timeEl = cap.querySelector('.time');
 let lastTxt = '';
 function showTime(t) {
   const rate = (storyTime(cur, t + 0.25) - storyTime(cur, t)) / 0.25; // story seconds per real second
-  const txt = fmtTime(storySec) + (rate > 20 ? '  »' : '');
+  const txt = fmtTime(storySec) + (rate > 20 ? '  »' : '') + '   ' + (cur + 1) + '/' + scenes.length;
   if (txt !== lastTxt) { timeEl.textContent = txt; lastTxt = txt; }
 }
 let cur = -1, start = performance.now();
