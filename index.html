@@ -393,7 +393,7 @@ const scenes = [
   { title: 'Nashta: bread omelette, dining pe', span: 3.9, draw: sceneOmelette,
     clock: [[0, T(9, 35)], [2.5, T(9, 35, 15)], [4.4, T(9, 36)], [5.6, T(9, 38)], [8.8, T(9, 41)], [10.6, T(9, 43)], [14.7, T(9, 43, 40)], [16.6, T(9, 44)], [19.4, T(9, 47)], [23.8, T(9, 47, 40)], [26, T(9, 49)], [28.1, T(9, 49, 20)], [37, T(9, 50)]] },
   { title: 'Laptop bag pack', span: 2.4, draw: scenePack,
-    clock: [[0, T(9, 50)], [3.0, T(9, 50, 30)], [4.3, T(9, 51)], [5.7, T(9, 51, 40)], [8.0, T(9, 52, 30)], [8.8, T(9, 53)], [10.2, T(9, 54)], [19.2, T(9, 55)]] },
+    clock: [[0, T(9, 50)], [3.0, T(9, 50, 30)], [4.3, T(9, 51)], [5.7, T(9, 51, 40)], [8.0, T(9, 52, 30)], [9.1, T(9, 52, 50)], [9.8, T(9, 53)], [11.2, T(9, 54)], [20.2, T(9, 55)]] },
   { title: 'Shoes pehne, ghar lock', span: 2.4, draw: sceneDoor,
     clock: [[0, T(9, 55)], [2.6, T(9, 55, 15)], [5.9, T(9, 57)], [8.9, T(9, 58)], [11.2, T(9, 58, 40)], [14.0, T(9, 59, 20)], [24, T(10, 0)]] },
   { title: 'Parking se cruiser nikali, office chalo', span: 4.8, draw: sceneBike,
@@ -407,7 +407,7 @@ const scenes = [
   { title: 'Lift se 7th floor', span: 3, draw: sceneLift,
     clock: [[0, T(10, 24)], [2.4, T(10, 24, 15)], [4, T(10, 24, 40)], [6.3, T(10, 25)], [9, T(10, 26)], [10.6, T(10, 26, 20)], [19.6, T(10, 27)]] },
   { title: 'Apni seat, 10:30 meeting join', span: 4.6, draw: sceneDesk,
-    clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 20)], [7.6, T(10, 29, 10)], [9.6, T(10, 30)], [60, T(10, 31)]] },
+    clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 10)], [7.1, T(10, 28, 40)], [9.0, T(10, 29, 10)], [11, T(10, 30)], [60, T(10, 31)]] },
 ];
 function storyTime(i, t) {
   const k = scenes[i].clock;
@@ -728,6 +728,7 @@ function sceneLaptop(t, now) {
   ctx.restore();
 
   deskBag(DT); // laptop bag waits on the desk (picked up at 9:50)
+  headphonesFlat(cx + 1.35 * U, DT); // packed at 9:50
   // laptop
   const open = cl((t - 4.0) / 0.7);
   const lid = 1.75 * ease(open);
@@ -1424,6 +1425,20 @@ function deskRoom(now) {
   ctx.restore();
   return DT;
 }
+function headphonesFlat(x, y) { // lying on a desk
+  ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.03;
+  ctx.beginPath(); ctx.arc(x, y - 0.02 * U, 0.11 * U, PI * 1.1, PI * 1.9); ctx.stroke();
+  ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+  for (const dx of [-0.11, 0.11]) { ctx.beginPath(); ctx.ellipse(x + dx * U, y - 0.03 * U, 0.04 * U, 0.03 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+function headphonesHeld(x, y) { // dangling from a hand
+  ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.03;
+  ctx.beginPath(); ctx.arc(x, y + 0.1 * U, 0.1 * U, PI * 1.15, PI * 1.85); ctx.stroke();
+  ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+  for (const dx of [-0.09, 0.09]) { ctx.beginPath(); ctx.ellipse(x + dx * U, y + 0.1 * U, 0.035 * U, 0.05 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
 function deskBag(DT, zip = 1) {
   const x = cx + 1.45 * U, y = DT - 0.42 * U, w = 0.3 * U, h = 0.42 * U;
   ctx.save(); ctx.fillStyle = 'rgba(45,45,52,1)'; propStyle(0.7);
@@ -1458,9 +1473,12 @@ function scenePack(t, now) {
     [4.9, kr(sit, reach(shS, cx + 0.72 * U, DT - 0.05 * U), { h: 0.25 })], [5.1, kr(sit, reach(shS, cx + 0.72 * U, DT - 0.05 * U), { h: 0.25 })],
     [5.7, carry], [6.0, carry], [7.0, { ...atBag, w: 1 }, 'l'], [7.2, atBag],
     [7.6, KB(bagTop[0] - 0.05 * U, bagTop[1] - 0.1 * U, { h: 0.3 })], [8.0, KB(bagTop[0] - 0.05 * U, bagTop[1] - 0.02 * U, { h: 0.3 })],
-    [8.2, KB(cx + 1.5 * U, bagTop[1], { h: 0.3 })], [8.8, KB(cx + 1.72 * U, bagTop[1], { h: 0.3 })],
-    [9.2, KB(bagTop[0], bagTop[1] - 0.04 * U, { h: 0.2 })], [9.6, { ...withBag, bag: 0.5, ua1: -0.7, la1: -1.0 }], [10.2, withBag],
-    ...walkOut(withBag, 10.2, BX),
+    [8.4, kr({ ...atBag, fa: 0, t: 0.6, h: 0.4 }, reach(shoulderOf(BX, sy, 0.6), cx + 1.35 * U, DT - 0.04 * U))],
+    [8.6, kr({ ...atBag, fa: 0, t: 0.6, h: 0.4 }, reach(shoulderOf(BX, sy, 0.6), cx + 1.35 * U, DT - 0.04 * U))], // headphones
+    [9.0, KB(bagTop[0] - 0.05 * U, bagTop[1] - 0.1 * U, { h: 0.3 })],                                               // into the bag
+    [9.2, KB(cx + 1.5 * U, bagTop[1], { h: 0.3 })], [9.8, KB(cx + 1.72 * U, bagTop[1], { h: 0.3 })],
+    [10.2, KB(bagTop[0], bagTop[1] - 0.04 * U, { h: 0.2 })], [10.6, { ...withBag, bag: 0.5, ua1: -0.7, la1: -1.0 }], [11.2, withBag],
+    ...walkOut(withBag, 11.2, BX),
   ], t);
   glow(tip[0] - 0.2 * U, (tip[1] + hinge[1]) / 2, 0.7 * U, '150,195,235', 0.05 * onScreen);
   if (t < 5.1) {
@@ -1470,8 +1488,10 @@ function scenePack(t, now) {
     ctx.lineWidth = U * 0.03; L(hinge[0], hinge[1], tip[0], tip[1]);
     ctx.restore();
   }
-  if (t < 9.4) deskBag(DT, t < 8.2 ? 0 : cl((t - 8.2) / 0.6));
+  if (t < 10.4) deskBag(DT, t < 9.2 ? 0 : cl((t - 9.2) / 0.6));
+  if (t < 8.5) headphonesFlat(cx + 1.35 * U, DT);
   const f = figure(p, now);
+  if (t >= 8.5 && t < 9.1) headphonesHeld(f.hand1[0], f.hand1[1]);
   if (t >= 5.1 && t < 8.0) { // closed laptop in hand, then into the bag
     const sink = cl((t - 7.6) / 0.4);
     ctx.save(); ctx.globalAlpha *= 1 - sink; ctx.fillStyle = 'rgba(60,65,75,1)'; propStyle(0.85);
@@ -2081,19 +2101,22 @@ function sceneDesk(t, now) {
     [3.6, K(cx + 0.8 * U, DT - 0.44 * U)], [4.0, K(cx + 1.0 * U, DT - 0.44 * U)],
     [4.3, K(cx + 0.9 * U, DT - 0.5 * U)], [4.7, K(cx + 0.85 * U, DT - 0.9 * U)],
     [5.3, kr({ ...stB, t: 0.6, h: 0.3 }, reach(shBend, cx + 0.42 * U, DT - 0.04 * U))], [5.7, stB],
-    [6.4, sit],
-    [6.9, ks(cx + 0.15 * U, DT - 0.06 * U, { h: 0.2 })], [7.5, ks(cx + 0.45 * U, F - 1.2 * U, { h: 0.1 })],
-    [8.0, phones], [8.5, phones], [8.9, type], [9.6, type],
+    [6.0, K(cx + 0.9 * U, DT - 0.5 * U)], [6.3, K(cx + 0.85 * U, DT - 0.85 * U)],                    // headphones out of the bag
+    [6.8, kr2(K(SX + 0.12 * U, sy - 0.74 * U), reach(sh, SX + 0.06 * U, sy - 0.72 * U))],            // around the neck
+    [7.1, stB],
+    [7.800000000000001, sit],
+    [8.3, ks(cx + 0.15 * U, DT - 0.06 * U, { h: 0.2 })], [8.9, ks(cx + 0.45 * U, F - 1.2 * U, { h: 0.1 })],
+    [9.4, phones], [9.9, phones], [10.3, type], [11, type],
   ], t);
-  if (t > 8.9 && t < 9.6 || t > 12.4) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
-  if (t > 10.4 && t < 12.4) p.h = 0.05 + 0.04 * Math.sin(now * 6); // talking
+  if (t > 10.3 && t < 11 || t > 13.8) { p.la1 += 0.08 * Math.sin(now * 14); p.la2 += 0.08 * Math.sin(now * 14 + 1.7); }
+  if (t > 11.8 && t < 13.8) p.h = 0.05 + 0.04 * Math.sin(now * 6); // talking
 
   // bag + laptop
   if (t > 3.3) bagAt(cx + 0.75 * U, DT, t < 3.6 ? 1 : 1 - cl((t - 3.6) / 0.4));
-  const lid = 1.75 * ease(cl((t - 7.0) / 0.6));
+  const lid = 1.75 * ease(cl((t - 8.4) / 0.6));
   const hinge = [cx + 0.7 * U, DT - 0.03 * U];
   const tip = [hinge[0] - 0.55 * U * Math.cos(lid), hinge[1] - 0.55 * U * Math.sin(lid)];
-  const on = cl((t - 7.8) / 0.5);
+  const on = cl((t - 9.2) / 0.5);
   glow((hinge[0] + tip[0]) / 2 - 0.2 * U, (hinge[1] + tip[1]) / 2, 0.8 * U, '150,195,235', 0.08 * on);
   if (t > 5.4) {
     ctx.save(); propStyle(0.85);
@@ -2108,7 +2131,16 @@ function sceneDesk(t, now) {
     ctx.fillRect(f.hand1[0] - 0.25 * U, f.hand1[1] - 0.02 * U, 0.5 * U, 0.04 * U); ctx.strokeRect(f.hand1[0] - 0.25 * U, f.hand1[1] - 0.02 * U, 0.5 * U, 0.04 * U);
     ctx.restore();
   }
-  if (t > 8.3) { // headphones
+  if (t > 6.3 && t < 6.75) headphonesHeld(f.hand1[0], f.hand1[1]);
+  if (t >= 6.75 && t <= 9.700000000000001) { // resting around the neck
+    const [hx, hy] = f.head;
+    ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.03;
+    ctx.beginPath(); ctx.arc(hx, hy + 0.3 * U, 0.1 * U, PI * 0.15, PI * 0.85); ctx.stroke();
+    ctx.fillStyle = 'rgba(40,40,45,1)'; ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(hx + 0.05 * U, hy + 0.36 * U, 0.04 * U, 0.05 * U, 0, 0, PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  if (t > 9.700000000000001) { // on the ears
     const [hx, hy] = f.head, r = 0.14 * U;
     ctx.save(); ctx.strokeStyle = 'rgba(40,40,45,1)'; ctx.lineWidth = U * 0.035;
     ctx.beginPath(); ctx.arc(hx, hy, r * 1.3, PI * 1.05, PI * 1.95); ctx.stroke();
@@ -2117,17 +2149,17 @@ function sceneDesk(t, now) {
     ctx.restore();
   }
   // meeting window on the laptop screen
-  if (t > 7.8) {
+  if (t > 9.2) {
     const pw = 2.4 * TU, ph = 1.7 * TU, px = Math.min(cx + 1.25 * U, VR - pw - 8 / ZOOM), py = DT - ph - 1.0 * U;
-    ctx.save(); ctx.globalAlpha *= cl((t - 7.8) / 0.5);
+    ctx.save(); ctx.globalAlpha *= cl((t - 9.2) / 0.5);
     ctx.fillStyle = 'rgba(10,20,35,0.88)'; ctx.strokeStyle = 'rgba(140,200,255,0.5)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.roundRect(px, py, pw, ph, 10); ctx.fill(); ctx.stroke();
     ctx.font = `500 ${Math.round(TU * 0.14)}px system-ui, "Segoe UI", sans-serif`; ctx.textBaseline = 'middle'; ctx.fillStyle = '#bfe3ff';
-    if (t < 9.6) {
+    if (t < 11) {
       ctx.fillText('Daily Standup · 10:30', px + 0.15 * TU, py + 0.25 * TU);
       ctx.font = `300 ${Math.round(TU * 0.12)}px system-ui, "Segoe UI", sans-serif`; ctx.fillStyle = '#fff';
       ctx.fillText('Boss, Kavya, Arjun are waiting…', px + 0.15 * TU, py + 0.55 * TU);
-      const press = t > 9.2;
+      const press = t > 10.6;
       ctx.fillStyle = press ? 'rgba(60,200,110,1)' : 'rgba(40,150,85,1)';
       ctx.beginPath(); ctx.roundRect(px + 0.15 * TU, py + 0.85 * TU, 0.8 * TU, 0.32 * TU, 6); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.fillText('Join', px + 0.38 * TU, py + 1.01 * TU);
@@ -2135,7 +2167,7 @@ function sceneDesk(t, now) {
       ctx.fillStyle = 'rgba(255,80,70,1)'; ctx.beginPath(); ctx.arc(px + 0.2 * TU, py + 0.22 * TU, 0.05 * TU, 0, PI * 2); ctx.fill();
       ctx.fillStyle = '#bfe3ff'; ctx.fillText('Daily Standup · live', px + 0.32 * TU, py + 0.22 * TU);
       const names = ['Boss', 'Kavya', 'Arjun', 'You'];
-      const speaking = t < 10.4 ? 0 : t < 12.4 ? 3 : 1 + Math.floor(now / 3) % 2;
+      const speaking = t < 11.8 ? 0 : t < 13.8 ? 3 : 1 + Math.floor(now / 3) % 2;
       names.forEach((n, i) => {
         const tx = px + 0.12 * TU + (i % 2) * 1.12 * TU, ty = py + 0.42 * TU + Math.floor(i / 2) * 0.62 * TU;
         ctx.fillStyle = 'rgba(30,45,65,1)'; ctx.strokeStyle = i === speaking ? 'rgba(80,230,120,0.9)' : 'rgba(140,200,255,0.3)'; ctx.lineWidth = i === speaking ? 2 : 1;
@@ -2149,7 +2181,7 @@ function sceneDesk(t, now) {
     }
     ctx.restore();
   }
-  if (t > 10.4 && t < 12.4) txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 10.4) / 2.0) * 0.9);
+  if (t > 11.8 && t < 13.8) txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 11.8) / 2.0) * 0.9);
 }
 
 /* ---------- scroll + loop ---------- */
