@@ -17,6 +17,7 @@
   #dots { position: fixed; right: 3vw; top: 50%; transform: translateY(-50%); z-index: 3; display: flex; flex-direction: column; gap: 14px; }
   #dots button { width: 9px; height: 9px; border-radius: 50%; border: 1px solid rgba(255,255,255,.6); background: transparent; padding: 0; cursor: pointer; }
   #dots button.on { background: #fff; }
+  @media (max-width: 600px) { #dots { right: 6px; gap: 6px; } #dots button { width: 6px; height: 6px; } }
   #hint { position: fixed; bottom: 5vh; left: 50%; transform: translateX(-50%); z-index: 2; font-size: 13px; letter-spacing: .3em; color: rgba(255,255,255,.45); pointer-events: none; transition: opacity .5s; }
 </style>
 </head>
@@ -43,7 +44,7 @@ function resize() {
   canvas.width = W * d; canvas.height = H * d;
   ctx.setTransform(d, 0, 0, d, 0, 0);
   const portrait = W < H; // phones: bigger figure so scenes fill the narrow screen
-  U = portrait ? Math.min(H * 0.06, W / 9) : Math.min(H * 0.12, W * 0.075) * 0.58; // figure + props scale (option C)
+  U = portrait ? Math.min(H * 0.075, W / 6.5) : Math.min(H * 0.12, W * 0.075) * 0.58; // figure + props scale (option C)
   TU = U / 0.58;                         // text unit
   F = H * (portrait ? 0.7 : 0.76);
   cx = W / 2;
