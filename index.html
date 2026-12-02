@@ -401,19 +401,20 @@ function clock(x, y, ringing, now) {
 /* ---------- scenes ---------- */
 // story clock: [animation second, story time]; linear between keys, so
 // long real-life stretches (scrolling, brewing, sipping) run fast, actions run slow
+const TW = () => U / 0.58; // text unit for signs/boards: scales with the scene, unlike TU
 const T = (h, m, s = 0) => h * 3600 + m * 60 + s;
 const scenes = [
-  { title: 'Neend se uthna', span: 2.6, draw: sceneWake,
+  { title: 'Neend se uthna', span: 2.5, draw: sceneWake,
     clock: [[0, T(7, 59, 52)], [1.8, T(8, 0)], [2.9, T(8, 0, 20)], [4.4, T(8, 1, 30)], [7.1, T(8, 4, 30)], [9, T(8, 5)]] },
-  { title: 'Sabse pehle… phone check', span: 2.6, draw: scenePhone,
+  { title: 'Sabse pehle… phone check', span: 2.5, draw: scenePhone,
     clock: [[0, T(8, 5)], [2.3, T(8, 5, 20)], [6.6, T(8, 16, 30)], [9.5, T(8, 18)], [18.5, T(8, 20)]] },
   { title: 'Coffee banana', span: 3.9, draw: sceneCoffee,
     clock: [[0, T(8, 20)], [2.2, T(8, 20, 15)], [3.6, T(8, 20, 40)], [5.9, T(8, 23, 30)], [7.5, T(8, 24, 30)], [9, T(8, 25)]] },
   { title: 'Balcony ke paas, pehli sip', span: 2.6, draw: sceneSip,
     clock: [[0, T(8, 25)], [4.2, T(8, 25, 40)], [15, T(8, 37)], [16.9, T(8, 38)], [18.9, T(8, 38, 40)], [28, T(8, 40)]] },
-  { title: 'Laptop on, din shuru', span: 2.4, draw: sceneLaptop,
+  { title: 'Laptop on, din shuru', span: 2.3, draw: sceneLaptop,
     clock: [[0, T(8, 40)], [5.2, T(8, 41)], [13, T(8, 58)], [14.2, T(8, 58, 30)], [22, T(9, 0)]] },
-  { title: 'Phone charging se nikala', span: 2.6, draw: scenePhonePick,
+  { title: 'Phone charging se nikala', span: 2.5, draw: scenePhonePick,
     clock: [[0, T(9, 0)], [2.8, T(9, 0, 15)], [5.3, T(9, 0, 30)], [14.3, T(9, 1)]] },
   { title: 'Bathroom, fresh hona', span: 2.5, draw: sceneBath,
     clock: [[0, T(9, 1)], [2.2, T(9, 1, 20)], [6.4, T(9, 8)], [9.8, T(9, 9)], [11.7, T(9, 10)], [12.7, T(9, 10, 40)], [15.9, T(9, 12)], [18.5, T(9, 13)], [19.9, T(9, 13, 30)], [20.5, T(9, 14)], [24.9, T(9, 18)], [25.9, T(9, 18, 30)], [29.2, T(9, 19)], [38.2, T(9, 20)]] },
@@ -425,17 +426,17 @@ const scenes = [
     clock: [[0, T(9, 30)], [4.9, T(9, 32)], [8.4, T(9, 34)], [9.6, T(9, 34, 20)], [14.4, T(9, 34, 45)], [23.4, T(9, 35)]] },
   { title: 'Nashta: bread omelette, dining pe', span: 3.9, draw: sceneOmelette,
     clock: [[0, T(9, 35)], [2.5, T(9, 35, 15)], [4.4, T(9, 36)], [5.6, T(9, 38)], [8.8, T(9, 41)], [10.6, T(9, 43)], [14.7, T(9, 43, 40)], [16.6, T(9, 44)], [19.4, T(9, 47)], [23.8, T(9, 47, 40)], [26, T(9, 49)], [28.1, T(9, 49, 20)], [37, T(9, 50)]] },
-  { title: 'Laptop bag pack', span: 2.4, draw: scenePack,
+  { title: 'Laptop bag pack', span: 2.3, draw: scenePack,
     clock: [[0, T(9, 50)], [3.0, T(9, 50, 30)], [4.3, T(9, 51)], [5.7, T(9, 51, 40)], [8.0, T(9, 52, 30)], [9.1, T(9, 52, 50)], [9.8, T(9, 53)], [11.2, T(9, 54)], [20.2, T(9, 55)]] },
-  { title: 'Shoes pehne, ghar lock', span: 2.4, draw: sceneDoor,
+  { title: 'Shoes pehne, ghar lock', span: 3, draw: sceneDoor,
     clock: [[0, T(9, 55)], [2.6, T(9, 55, 15)], [5.9, T(9, 57)], [8.9, T(9, 58)], [11.2, T(9, 58, 40)], [14.0, T(9, 59, 20)], [24, T(10, 0)]] },
   { title: 'Parking se cruiser nikali, office chalo', span: 4.8, draw: sceneBike,
     clock: [[0, T(10, 0)], [3.4, T(10, 0, 50)], [4.8, T(10, 1, 10)], [6.4, T(10, 1, 50)], [7.6, T(10, 2)], [8.4, T(10, 2, 10)], [25, T(10, 3)]] },
-  { title: 'Office ki taraf ride', span: 2.5, draw: sceneCommute,
+  { title: 'Office ki taraf ride', span: 3, draw: sceneCommute,
     clock: [[0, T(10, 3)], [4, T(10, 5)], [5, T(10, 6)], [8, T(10, 9)], [9, T(10, 10)], [14, T(10, 17)], [15, T(10, 19)], [16, T(10, 20)]] },
-  { title: 'Office parking', span: 3.3, draw: sceneOfficeParking,
+  { title: 'Office parking', span: 4.2, draw: sceneOfficeParking,
     clock: [[0, T(10, 20)], [0.4, T(10, 20, 20)], [4, T(10, 21)], [7.6, T(10, 21, 40)], [16.6, T(10, 22)]] },
-  { title: 'Office gate, ID card se entry', span: 2.2, draw: sceneOfficeGate,
+  { title: 'Office gate, ID card se entry', span: 2.6, draw: sceneOfficeGate,
     clock: [[0, T(10, 22)], [2.8, T(10, 22, 30)], [4.4, T(10, 23)], [13.4, T(10, 24)]] },
   { title: 'Lift se 7th floor', span: 3, draw: sceneLift,
     clock: [[0, T(10, 24)], [2.4, T(10, 24, 15)], [4, T(10, 24, 40)], [6.3, T(10, 25)], [9, T(10, 26)], [10.6, T(10, 26, 20)], [19.6, T(10, 27)]] },
@@ -443,19 +444,19 @@ const scenes = [
     clock: [[0, T(10, 27)], [2.8, T(10, 27, 20)], [5.7, T(10, 28, 10)], [7.1, T(10, 28, 40)], [9.0, T(10, 29, 10)], [11, T(10, 30)], [60, T(10, 31)]] },
   { title: 'Call khatam, 11:30 tak kaam', span: 4.6, draw: sceneAfterCall,
     clock: [[0, T(10, 31)], [4, T(11, 0)], [6, T(11, 1)], [14, T(11, 29)], [16.2, T(11, 30)], [25.2, T(11, 31)]] },
-  { title: 'Pantry mein dosto ke saath coffee', span: 3.4, draw: scenePantry,
+  { title: 'Pantry mein dosto ke saath coffee', span: 3.3, draw: scenePantry,
     clock: [[0, T(11, 31)], [2.8, T(11, 31, 20)], [7.2, T(11, 33)], [8.4, T(11, 33, 30)], [18.6, T(11, 43)], [22.3, T(11, 44)], [31, T(11, 45)]] },
   { title: 'Wapas kaam, 1 baje lunch call', span: 4.6, draw: sceneBackToWork,
     clock: [[0, T(11, 45)], [3.8, T(11, 46)], [4.6, T(11, 47)], [14, T(12, 59)], [14.6, T(13, 0)], [20.3, T(13, 1)], [21.6, T(13, 1, 30)], [30.6, T(13, 2)]] },
   { title: 'Lift se neeche', span: 3.0, draw: sceneLiftDown,
     clock: [[0, T(13, 2)], [2.4, T(13, 2, 15)], [4, T(13, 2, 40)], [6.3, T(13, 3)], [9, T(13, 4)], [10.6, T(13, 4, 20)], [19.6, T(13, 5)]] },
-  { title: 'Bahar dost se mila', span: 3.2, draw: sceneMeetFriend,
+  { title: 'Bahar dost se mila', span: 4, draw: sceneMeetFriend,
     clock: [[0, T(13, 5)], [3, T(13, 5, 20)], [4.7, T(13, 6)], [8.6, T(13, 7)], [17.6, T(13, 8)]] },
-  { title: 'Canteen: line, UPI, bill', span: 3.4, draw: sceneCanteenBill,
+  { title: 'Canteen: line, UPI, bill', span: 3.2, draw: sceneCanteenBill,
     clock: [[0, T(13, 8)], [3, T(13, 8, 40)], [6, T(13, 9, 20)], [9, T(13, 10)], [10.2, T(13, 10, 10)], [13, T(13, 11)], [14.8, T(13, 11, 30)], [23.8, T(13, 12)]] },
-  { title: 'Khana counter', span: 3.2, draw: sceneFoodCounter,
+  { title: 'Khana counter', span: 2.6, draw: sceneFoodCounter,
     clock: [[0, T(13, 12)], [2.6, T(13, 12, 30)], [4.8, T(13, 13)], [10.7, T(13, 15)], [11, T(13, 15, 20)], [20, T(13, 16)]] },
-  { title: 'Saath mein lunch', span: 2.8, draw: sceneLunch,
+  { title: 'Saath mein lunch', span: 2.2, draw: sceneLunch,
     clock: [[0, T(13, 16)], [4.1, T(13, 17)], [24.4, T(13, 40)], [40, T(13, 45)]] },
 ];
 function storyTime(i, t) {
@@ -1756,7 +1757,7 @@ function sceneBike(t, now) {
   for (let x = cx + 1.25 * U; x < cx + 1.55 * U; x += 0.06 * U) L(x, gy - 0.85 * U, x, gy - 0.05 * U);
   L(cx + 1.25 * U, gy - 0.85 * U, cx + 1.55 * U, gy - 0.85 * U);
   ctx.restore();
-  txt('PARKING', cx - 1.35 * U, slab + 0.2 * U, TU * 0.11, 0.45);
+  txt('PARKING', cx - 1.35 * U, slab + 0.2 * U, TW() * 0.11, 0.45);
   glow(cx - 1.5 * U, F - 1.0 * U, 1.6 * U, '255,220,170', 0.04); // shaded parking
   scooter(cx - 2.25 * U, 0.4); // a neighbour's scooter
 
@@ -1868,7 +1869,7 @@ function officeTower(x0, a = 0.5) {
   for (let x = x0 + 0.45 * U; x < x0 + w; x += 0.45 * U) L(x, F - h, x, F - 0.3 * U);
   for (let y = F - h + 0.6 * U; y < F - 0.3 * U; y += 0.6 * U) L(x0, y, x0 + w, y);
   ctx.restore();
-  txt('SKYLINE TECH PARK', x0 + w / 2, F - h - 0.25 * U, TU * 0.13, a * 1.4);
+  txt('SKYLINE TECH PARK', x0 + w / 2, F - h - 0.25 * U, TW() * 0.13, a * 1.4);
 }
 
 /* ---- 10:03 ride to office ---- */
@@ -1960,7 +1961,7 @@ function sceneOfficeParking(t, now) {
   // two-wheeler parking with other vehicles
   scooter(cx + 1.0 * U, 0.4, F); scooter(cx + 2.1 * U, 0.4, F);
   ctx.save(); propStyle(0.5); L(cx + 0.3 * U, F, cx + 0.3 * U, F - 2.0 * U); ctx.strokeRect(cx + 0.05 * U, F - 2.4 * U, 0.5 * U, 0.4 * U); ctx.restore();
-  txt('P', cx + 0.3 * U, F - 2.2 * U, TU * 0.2, 0.8);
+  txt('P', cx + 0.3 * U, F - 2.2 * U, TW() * 0.2, 0.8);
   // guard waves
   const gw = t > 2.3 && t < 3.6 ? 1 : 0;
   ctx.save(); ctx.globalAlpha *= 0.45;
@@ -2000,7 +2001,7 @@ function sceneOfficeGate(t, now) {
   L(WX - 1.1 * U, F - 2.65 * U, WX, F - 2.65 * U);
   propStyle(0.3); L(WX, F - 3.0 * U, cx + 5 * U, F - 3.0 * U);
   ctx.restore();
-  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TU * 0.13, 0.75, 'right');
+  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TW() * 0.13, 0.75, 'right');
   for (const lx of [cx + 0.6 * U, cx + 2.4 * U]) { glow(lx, F - 2.9 * U, 1.6 * U, '255,240,215', 0.08); ctx.save(); propStyle(0.5); L(lx - 0.3 * U, F - 2.98 * U, lx + 0.3 * U, F - 2.98 * U); ctx.restore(); }
   // automatic glass door
   const door = cl((t - 1.0) / 0.4) * (1 - cl((t - 2.8) / 0.4));
@@ -2048,12 +2049,12 @@ function sceneLift(t, now) {
   ctx.save(); ctx.globalAlpha *= 1 - up; propStyle(0.5);
   ctx.strokeRect(cx - 2.8 * U, F - 1.0 * U, 1.3 * U, 1.0 * U); L(cx - 2.9 * U, F - 1.0 * U, cx - 1.4 * U, F - 1.0 * U);
   ctx.restore();
-  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TU * 0.12, 0.7 * (1 - up));
+  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TW() * 0.12, 0.7 * (1 - up));
   ctx.save(); ctx.globalAlpha *= up; propStyle(0.3);
   ctx.strokeRect(cx - 3.2 * U, F - 2.3 * U, 2.0 * U, 2.3 * U);
   for (let x = cx - 2.7 * U; x < cx - 1.2 * U; x += 0.5 * U) L(x, F - 2.3 * U, x, F);
   ctx.restore();
-  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TU * 0.14, 0.8 * up);
+  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TW() * 0.14, 0.8 * up);
   for (const lx of [cx - 1.8 * U, cx + 1.0 * U]) glow(lx, F - 3.0 * U, 1.5 * U, '255,240,215', 0.08);
   // lift interior, frame, indicator, call button
   ctx.save(); ctx.fillStyle = 'rgba(28,26,24,1)'; ctx.fillRect(LX0, LT, LX1 - LX0, F - LT); ctx.restore();
@@ -2446,7 +2447,7 @@ function scenePantry(t, now) {
   const top = F - 0.95 * U;
   for (const lx of [cx - 1.5 * U, cx + 1.5 * U]) glow(lx, F - 3.0 * U, 1.6 * U, '255,240,215', 0.07);
   windowView(cx - 3.2 * U, F - 2.6 * U, 1.2 * U, 0.9 * U, now, 1);
-  txt('PANTRY', cx + 2.0 * U, F - 2.4 * U, TU * 0.12, 0.6);
+  txt('PANTRY', cx + 2.0 * U, F - 2.4 * U, TW() * 0.12, 0.6);
   // counter, office coffee machine, cup stack, bin
   ctx.save(); propStyle(0.55);
   ctx.strokeRect(cx + 1.3 * U, top, 1.7 * U, 0.07 * U); ctx.strokeRect(cx + 1.36 * U, top + 0.07 * U, 1.58 * U, F - top - 0.07 * U);
@@ -2457,7 +2458,7 @@ function scenePantry(t, now) {
   ctx.strokeRect(cx - 2.35 * U, F - 0.55 * U, 0.3 * U, 0.55 * U); L(cx - 2.38 * U, F - 0.58 * U, cx - 2.02 * U, F - 0.58 * U); // bin
   L(cx - 0.4 * U, F, cx - 0.4 * U, F - 1.15 * U); ctx.lineWidth *= 2; L(cx - 0.75 * U, F - 1.15 * U, cx - 0.05 * U, F - 1.15 * U); ctx.lineWidth /= 2; L(cx - 0.6 * U, F, cx - 0.2 * U, F); // bar table
   ctx.restore();
-  txt('Coffee', cx + 2.15 * U, top - 0.67 * U, TU * 0.09, 0.8);
+  txt('Coffee', cx + 2.15 * U, top - 0.67 * U, TW() * 0.09, 0.8);
   for (let k = 0; k < 4; k++) paperCup(cx + 1.55 * U, top - k * 0.035 * U, 0); // stack
   const ready = t > 2.9 && t < 3.0 ? 0 : 1;
   // two friends at the bar table, chatting with coffee
@@ -2550,12 +2551,12 @@ function sceneLiftDown(t, now) {
   ctx.save(); ctx.globalAlpha *= down; propStyle(0.5);
   ctx.strokeRect(cx - 2.8 * U, F - 1.0 * U, 1.3 * U, 1.0 * U); L(cx - 2.9 * U, F - 1.0 * U, cx - 1.4 * U, F - 1.0 * U);
   ctx.restore();
-  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TU * 0.12, 0.7 * down);
+  txt('SKYLINE TECH PARK · LOBBY', cx - 2.1 * U, F - 2.6 * U, TW() * 0.12, 0.7 * down);
   ctx.save(); ctx.globalAlpha *= 1 - down; propStyle(0.3);
   ctx.strokeRect(cx - 3.2 * U, F - 2.3 * U, 2.0 * U, 2.3 * U);
   for (let x = cx - 2.7 * U; x < cx - 1.2 * U; x += 0.5 * U) L(x, F - 2.3 * U, x, F);
   ctx.restore();
-  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TU * 0.14, 0.8 * (1 - down));
+  txt('FLOOR 7', cx - 2.2 * U, F - 2.6 * U, TW() * 0.14, 0.8 * (1 - down));
   for (const lx of [cx - 1.8 * U, cx + 1.0 * U]) glow(lx, F - 3.0 * U, 1.5 * U, '255,240,215', 0.08);
   ctx.save(); ctx.fillStyle = 'rgba(28,26,24,1)'; ctx.fillRect(LX0, LT, LX1 - LX0, F - LT); ctx.restore();
   glow(mid, LT + 0.3 * U, 0.8 * U, '255,240,210', 0.15);
@@ -2599,21 +2600,7 @@ function sceneLiftDown(t, now) {
 /* ---- 1:05 PM meets his friend outside, they walk to the canteen ---- */
 function sceneMeetFriend(t, now) {
   const WX = cx - 1.3 * U;
-  sunAt(cx + 2.8 * U, F - 4.8 * U, '255,235,170');
-  glow(cx + 1.5 * U, F - 1.2 * U, 2.4 * U, '255,215,150', 0.1);
-  // his tower's entrance on the left, her building far right, a tree and a bench
-  ctx.save(); propStyle(0.55);
-  ctx.lineWidth *= 2; L(WX, F - 2.6 * U, WX, F - 4.6 * U); ctx.lineWidth /= 2;
-  L(WX, F - 2.65 * U, WX + 1.0 * U, F - 2.65 * U);
-  propStyle(0.3);
-  ctx.strokeRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
-  for (let y = F - 3.6 * U; y < F - 0.4 * U; y += 0.6 * U) L(cx + 3.5 * U, y, cx + 5.5 * U, y);
-  propStyle(0.45);
-  L(cx + 2.4 * U, F, cx + 2.4 * U, F - 1.1 * U); ctx.beginPath(); ctx.arc(cx + 2.4 * U, F - 1.55 * U, 0.5 * U, 0, PI * 2); ctx.stroke();
-  L(cx + 0.9 * U, F - 0.45 * U, cx + 1.7 * U, F - 0.45 * U); L(cx + 1.0 * U, F - 0.45 * U, cx + 1.0 * U, F); L(cx + 1.6 * U, F - 0.45 * U, cx + 1.6 * U, F);
-  ctx.restore();
-  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TU * 0.13, 0.75, 'right');
-  txt('B-WING', cx + 4.5 * U, F - 4.2 * U, TU * 0.11, 0.6);
+  campusView(1, now); // same campus seen later through the canteen glass
   const door = cl((t - 0.9) / 0.4) * (1 - cl((t - 2.6) / 0.4));
   if (door < 1) { ctx.save(); ctx.globalAlpha *= 1 - door; ctx.fillStyle = 'rgba(150,200,230,0.35)'; propStyle(0.6); ctx.fillRect(WX - 0.03 * U, F - 2.6 * U, 0.06 * U, 2.6 * U); ctx.strokeRect(WX - 0.03 * U, F - 2.6 * U, 0.06 * U, 2.6 * U); ctx.restore(); }
   const sy = SY(), HX = cx + 0.0 * U, GX = cx + 0.75 * U;
@@ -2639,42 +2626,58 @@ function sceneMeetFriend(t, now) {
 }
 
 /* ---- 1:08 PM canteen: queue, order, UPI payment, bill ---- */
-function canteenBg(now) {
+function campusView(k, now) {
+  ctx.save(); ctx.translate(cx, F); ctx.scale(k, k); ctx.translate(-cx, -F);
+  const WX = cx - 1.3 * U;
+  sunAt(cx + 2.8 * U, F - 4.8 * U, '255,235,170');
+  glow(cx + 1.5 * U, F - 1.2 * U, 2.4 * U, '255,215,150', 0.1);
+  ctx.fillStyle = 'rgba(80,130,75,0.45)'; ctx.fillRect(cx - 9 * U, F - 0.1 * U, 18 * U, 0.1 * U); // lawn edge along the walkway
+  // his tower (Skyline) with its entrance, her building (B-Wing), the tree and the bench
+  ctx.fillStyle = 'rgba(14,16,22,1)'; ctx.fillRect(WX - 6 * U, F - 6 * U, 6 * U, 6 * U);
+  ctx.save(); propStyle(0.18);
+  for (let x = WX - 5.6 * U; x < WX; x += 0.45 * U) L(x, F - 6 * U, x, F - 2.8 * U);
+  for (let y = F - 5.6 * U; y < F - 2.8 * U; y += 0.6 * U) L(WX - 6 * U, y, WX, y);
+  propStyle(0.55);
+  ctx.lineWidth *= 2; L(WX, F - 2.6 * U, WX, F - 6 * U); ctx.lineWidth /= 2;
+  L(WX, F - 2.65 * U, WX + 1.0 * U, F - 2.65 * U);
+  propStyle(0.3);
+  ctx.fillStyle = 'rgba(14,16,22,1)'; ctx.fillRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
+  ctx.strokeRect(cx + 3.4 * U, F - 4.0 * U, 2.2 * U, 4.0 * U);
+  for (let y = F - 3.6 * U; y < F - 0.4 * U; y += 0.6 * U) L(cx + 3.5 * U, y, cx + 5.5 * U, y);
+  propStyle(0.45);
+  L(cx + 2.4 * U, F, cx + 2.4 * U, F - 1.1 * U);
+  ctx.fillStyle = 'rgba(50,95,55,0.85)'; ctx.beginPath(); ctx.arc(cx + 2.4 * U, F - 1.55 * U, 0.5 * U, 0, PI * 2); ctx.fill(); ctx.stroke();
+  L(cx + 0.9 * U, F - 0.45 * U, cx + 1.7 * U, F - 0.45 * U); L(cx + 1.0 * U, F - 0.45 * U, cx + 1.0 * U, F); L(cx + 1.6 * U, F - 0.45 * U, cx + 1.6 * U, F);
+  ctx.restore();
+  txt('SKYLINE TECH PARK', WX - 0.1 * U, F - 2.95 * U, TW() * 0.13, 0.75, 'right');
+  txt('B-WING', cx + 4.5 * U, F - 4.2 * U, TW() * 0.11, 0.6);
+  ctx.restore();
+}
+function canteenBg(now, glass = false) {
+  if (!glass) { // billing / food counter: the plain canteen
+    for (const lx of [cx - 2.0 * U, cx + 0.5 * U, cx + 3.0 * U]) glow(lx, F - 3.1 * U, 1.6 * U, '255,235,200', 0.08);
+    ctx.save(); propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U); ctx.restore();
+    txt('CANTEEN', cx - 2.6 * U, F - 2.9 * U, TW() * 0.14, 0.7);
+    return;
+  }
   // full-height glass wall looking out over the tech park campus (same in all canteen scenes)
   const G0 = cx - 5.5 * U, G1 = cx + 5.5 * U, GT = F - 3.2 * U;
   ctx.save(); ctx.beginPath(); ctx.rect(G0, GT, G1 - G0, F - GT); ctx.clip();
   const sky = ctx.createLinearGradient(0, GT, 0, F);
   sky.addColorStop(0, 'rgba(110,175,235,0.55)'); sky.addColorStop(0.7, 'rgba(200,220,235,0.35)'); sky.addColorStop(1, 'rgba(230,225,200,0.3)');
   ctx.fillStyle = sky; ctx.fillRect(G0, GT, G1 - G0, F - GT);
-  glow(cx + 2.4 * U, GT + 0.5 * U, 1.3 * U, '255,240,190', 0.55);
-  ctx.fillStyle = 'rgba(255,245,210,1)'; ctx.beginPath(); ctx.arc(cx + 2.4 * U, GT + 0.5 * U, 0.17 * U, 0, PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   for (let i = 0; i < 3; i++) {
     const x = G0 + ((i * 3.7 * U + now * U * 0.08 * (i + 1)) % (G1 - G0 + 2 * U)) - U;
     ctx.beginPath(); ctx.ellipse(x, GT + (0.5 + i * 0.35) * U, (0.45 - i * 0.08) * U, 0.12 * U, 0, 0, PI * 2); ctx.fill();
   }
-  // campus buildings: the Skyline tower and B-Wing among others
-  const towers = [[-5.2, 1.0, 1.7], [-3.9, 1.3, 2.7, 'SKYLINE'], [-2.3, 1.0, 1.9], [-1.0, 1.4, 1.4], [0.6, 1.1, 2.1], [2.0, 1.2, 1.6], [3.4, 1.4, 2.3, 'B-WING'], [5.0, 1.0, 1.8]];
-  for (const [x, w, h, name] of towers) {
-    const bx = cx + x * U, by = F - 0.55 * U - h * U;
-    ctx.fillStyle = 'rgba(25,30,40,0.85)'; ctx.fillRect(bx, by, w * U, h * U);
-    ctx.strokeStyle = 'rgba(200,220,240,0.25)'; ctx.lineWidth = 1;
-    for (let gx = bx + 0.2 * U; gx < bx + w * U; gx += 0.2 * U) L(gx, by + 0.1 * U, gx, F - 0.6 * U);
-    for (let gy = by + 0.25 * U; gy < F - 0.6 * U; gy += 0.25 * U) L(bx, gy, bx + w * U, gy);
-    if (name) txt(name, bx + w * U / 2, by - 0.12 * U, TU * 0.08, 0.55);
-  }
-  // lawn, walkway, trees, a few people walking outside
-  ctx.fillStyle = 'rgba(80,130,75,0.5)'; ctx.fillRect(G0, F - 0.55 * U, G1 - G0, 0.55 * U);
-  ctx.fillStyle = 'rgba(220,215,200,0.3)'; ctx.fillRect(G0, F - 0.28 * U, G1 - G0, 0.08 * U);
-  for (let k = 0; k < 6; k++) {
-    const x = G0 + 0.9 * U + k * 1.9 * U;
-    ctx.strokeStyle = 'rgba(90,70,50,0.9)'; ctx.lineWidth = U * 0.05; L(x, F - 0.5 * U, x, F - 0.95 * U);
-    ctx.fillStyle = 'rgba(55,105,60,0.9)'; ctx.beginPath(); ctx.arc(x, F - 1.15 * U, 0.32 * U, 0, PI * 2); ctx.fill();
-  }
+  // the same campus where they met (Skyline entrance, bench, tree, B-Wing), seen from farther away
+  campusView(0.5, now);
+  ctx.fillStyle = 'rgba(80,130,75,0.4)'; ctx.fillRect(G0, F - 0.06 * U, G1 - G0, 0.06 * U);
   ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
   for (let i = 0; i < 4; i++) {
     const dir = i % 2 ? -1 : 1, span = G1 - G0;
-    const x = G0 + (((i * 2.9 * U + dir * now * U * 0.35) % span) + span) % span, y = F - 0.24 * U, s = 0.06 * U;
+    const x = G0 + (((i * 2.9 * U + dir * now * U * 0.35) % span) + span) % span, y = F - 0.02 * U, s = 0.06 * U;
     ctx.beginPath(); ctx.arc(x, y - 4.2 * s, s * 0.7, 0, PI * 2); ctx.stroke();
     L(x, y - 3.5 * s, x, y - 1.6 * s); L(x, y - 1.6 * s, x - s * Math.sin(now * 6 + i), y); L(x, y - 1.6 * s, x + s * Math.sin(now * 6 + i), y);
   }
@@ -2688,7 +2691,7 @@ function canteenBg(now) {
   ctx.restore();
   for (const lx of [cx - 2.0 * U, cx + 0.5 * U, cx + 3.0 * U]) glow(lx, F - 3.1 * U, 1.6 * U, '255,235,200', 0.08);
   ctx.save(); propStyle(0.3); L(cx - 6 * U, F - 3.3 * U, cx + 6 * U, F - 3.3 * U); ctx.restore();
-  txt('CANTEEN', Math.max(cx - 5.4 * U, VL + 0.3 * TU), F - 3.45 * U, TU * 0.14, 0.7, 'left');
+  txt('CANTEEN', Math.max(cx - 5.4 * U, VL + 0.3 * TU), F - 3.45 * U, TW() * 0.14, 0.7, 'left');
 }
 function sceneCanteenBill(t, now) {
   canteenBg(now);
@@ -2702,8 +2705,8 @@ function sceneCanteenBill(t, now) {
   ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fillRect(cx + 1.55 * U, top - 0.2 * U, 0.14 * U, 0.18 * U);
   ctx.fillStyle = 'rgba(0,0,0,1)'; for (let i = 0; i < 9; i++) if ((i * 7) % 3) ctx.fillRect(cx + (1.57 + (i % 3) * 0.04) * U, top - (0.18 - Math.floor(i / 3) * 0.05) * U, 0.03 * U, 0.03 * U);
   ctx.restore();
-  ['MENU', 'Veg Thali    ₹80', 'Chicken Thali ₹120'].forEach((s, i) => txt(s, cx + 2.1 * U, F - (2.85 - i * 0.25) * U, TU * (i ? 0.1 : 0.12), 0.8));
-  txt('UPI', cx + 1.62 * U, top - 0.27 * U, TU * 0.08, 0.8);
+  ['MENU', 'Veg Thali    ₹80', 'Chicken Thali ₹120'].forEach((s, i) => txt(s, cx + 2.1 * U, F - (2.85 - i * 0.25) * U, TW() * (i ? 0.1 : 0.12), 0.8));
+  txt('UPI', cx + 1.62 * U, top - 0.27 * U, TW() * 0.08, 0.8);
   const cashierHand = t > 13.6 && t < 14.6;
   const cashier = dimPerson(P({ x: cx + 2.35 * U, y: sy, g: 1, f: -1, ...DRESSED, ua1: cashierHand ? 1.35 : 0.08, la1: cashierHand ? 1.55 : 0.15 }), now, { shirt: '200,200,200', hair: 'short' }, 0.5);
   // queue: three people ahead, the line moves up every 3 s
@@ -2839,7 +2842,7 @@ function sceneFoodCounter(t, now) {
 
 /* ---- 1:16 PM lunch at a table, talking while eating ---- */
 function sceneLunch(t, now) {
-  canteenBg(now);
+  canteenBg(now, true);
   const DT = F - 0.81 * U, sy = SY();
   ctx.save(); propStyle(0.55);
   ctx.strokeRect(cx - 0.6 * U, DT, 1.2 * U, 0.06 * U); L(cx - 0.5 * U, DT + 0.06 * U, cx - 0.5 * U, F); L(cx + 0.5 * U, DT + 0.06 * U, cx + 0.5 * U, F);
