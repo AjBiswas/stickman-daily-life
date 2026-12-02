@@ -755,7 +755,7 @@ function sceneSip(t, now) {
     if (sipK < 0.2 && fill > 0.2) steam(m[0], m[1] - 0.11 * U, now, 0.35);
   } else mug(mugSpot[0], mugSpot[1], 0);
   [[7.2, 'aah…'], [11.0, 'perfect.']].forEach(([t0, s]) => {
-    if (t > t0 && t < t0 + 1.4) txt(s, f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.15, Math.sin(PI * (t - t0) / 1.4) * 0.85);
+    if (t > t0 && t < t0 + 1.4) (txt(s, f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.15, Math.sin(PI * (t - t0) / 1.4) * 0.85), mouthFx(f.head, f.f, Math.sin(PI * (t - t0) / 1.4)));
   });
 }
 
@@ -1024,7 +1024,7 @@ function sceneOmelette(t, now) {
     if (on || (t > 10.4 && t < 16.5)) steam(pos[0], pos[1] - 0.04 * U, now, 0.3);
   }
   if (t > 4.6 && t < 5.8) txt('chhhh…', cx + 2.25 * U, top - 0.55 * U, TU * 0.13, Math.sin(PI * (t - 4.6) / 1.2) * 0.7);
-  if (t > 18.3 && t < 19.5) txt('yum!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 18.3) / 1.2) * 0.85);
+  if (t > 18.3 && t < 19.5) (txt('yum!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 18.3) / 1.2) * 0.85), mouthFx(f.head, f.f, Math.sin(PI * (t - 18.3) / 1.2)));
 }
 
 /* ---- 9:00 phone off the charger ---- */
@@ -1478,7 +1478,7 @@ function sceneWear(t, now) {
   const f = figure(p, now);
   if (t > 0.6 && t < 1.9) { ctx.save(); ctx.globalAlpha *= 1 - cl((t - 1.6) / 0.3); ctx.fillStyle = PANT_C; ctx.fillRect(f.hand1[0] - 0.06 * U, f.hand1[1], 0.12 * U, 0.55 * U); ctx.restore(); }
   if (t > 5.5 && t < 6.6) { ctx.save(); ctx.globalAlpha *= 1 - cl((t - 6.2) / 0.4); ctx.fillStyle = SHIRT_C; ctx.fillRect(f.hand1[0] - 0.1 * U, f.hand1[1], 0.2 * U, 0.3 * U); ctx.restore(); }
-  if (t > 9.3 && t < 10.5) txt('ready!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 9.3) / 1.2) * 0.85);
+  if (t > 9.3 && t < 10.5) (txt('ready!', f.head[0] + 0.3 * U, f.head[1] - 0.35 * U, TU * 0.15, Math.sin(PI * (t - 9.3) / 1.2) * 0.85), mouthFx(f.head, f.f, Math.sin(PI * (t - 9.3) / 1.2)));
   if (t < 12.75) phoneFlat(TABLE_PH()[0], TABLE_PH()[1]); else if (t < 13.7) phoneInHand(f.hand1, f.la1, f.f);
 }
 
@@ -2019,7 +2019,7 @@ function sceneOfficeGate(t, now) {
   ctx.save(); ctx.globalAlpha *= 0.45;
   const g = figure(P({ x: cx + 2.0 * U, y: SY(), g: 1, f: -1, ua1: t > 4.4 && t < 5.4 ? 1.2 : 0.08, la1: t > 4.4 && t < 5.4 ? 2.2 : 0.15 }), now);
   ctx.restore();
-  if (t > 4.5 && t < 6.0) txt('Good morning!', g.head[0], g.head[1] - 0.45 * U, TU * 0.13, Math.sin(PI * (t - 4.5) / 1.5) * 0.85);
+  if (t > 4.5 && t < 6.0) (txt('Good morning!', g.head[0], g.head[1] - 0.45 * U, TU * 0.13, Math.sin(PI * (t - 4.5) / 1.5) * 0.85), mouthFx(g.head, g.f, Math.sin(PI * (t - 4.5) / 1.5)));
 
   const sy = SY(), st = P({ x: TX - 0.55 * U, y: sy, g: 1, ...OUTFIT });
   const sh = shoulderOf(st.x, sy, 0.04);
@@ -2264,7 +2264,7 @@ function sceneDesk(t, now) {
     }
     ctx.restore();
   }
-  if (t > 11.8 && t < 13.8) txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 11.8) / 2.0) * 0.9);
+  if (t > 11.8 && t < 13.8) (txt('Good morning everyone!', f.head[0] + 0.2 * U, f.head[1] - 0.45 * U, TU * 0.14, Math.sin(PI * (t - 11.8) / 2.0) * 0.9), mouthFx(f.head, f.f, Math.sin(PI * (t - 11.8) / 2.0)));
 }
 
 /* ================= PART 4: rest of the work morning + lunch (10:31 - 13:45) ================= */
@@ -2275,6 +2275,30 @@ const DRESSED = { ...DRESS, sho: 1, sho2: 1 };
 const seatedHead = (seatX, seatY) => [seatX + (Math.sin(0.1) * 0.78 + Math.sin(0.2) * 0.175) * U, seatY - (Math.cos(0.1) * 0.78 + Math.cos(0.2) * 0.175) * U];
 const standHead = (x, f = 1) => [x + f * (Math.sin(0.04) * 0.78 + Math.sin(0.04) * 0.175) * U, SY() - (Math.cos(0.04) * 0.78 + Math.cos(0.04) * 0.175) * U];
 
+// talking: mouth opens/closes and little sound arcs ")))" travel out in the direction he/she faces
+function mouthFx(head, facing, a) {
+  if (!(a > 0)) return;
+  const dir = facing < 0 ? -1 : 1, now = performance.now() / 1000;
+  const mx = head[0] + dir * 0.12 * U, my = head[1] + 0.05 * U;
+  ctx.save();
+  ctx.fillStyle = `rgba(255,255,255,${0.9 * a})`;
+  ctx.beginPath(); ctx.ellipse(mx - dir * 0.02 * U, my, 0.02 * U, (0.006 + 0.016 * Math.abs(Math.sin(now * 14))) * U, 0, 0, PI * 2); ctx.fill();
+  ctx.lineWidth = Math.max(1, U * 0.012); ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const k = ((now * 1.6) + i / 3) % 1, r = (0.05 + k * 0.16) * U;
+    ctx.strokeStyle = `rgba(255,255,255,${a * 0.75 * (1 - k)})`;
+    ctx.beginPath();
+    if (dir > 0) ctx.arc(mx, my, r, -0.55, 0.55); else ctx.arc(mx, my, r, PI - 0.55, PI + 0.55);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+// bubble above a person plus mouth/sound effect
+function speak(fr, text, t, t0, dur = 1.6, color = '255,255,255', lift = 0.35, dx = 0) {
+  if (t < t0 || t > t0 + dur) return;
+  say(text, fr.head[0] + dx * U, fr.head[1] - lift * U, t, t0, dur, color);
+  mouthFx(fr.head, fr.f, Math.sin(PI * (t - t0) / dur));
+}
 // speech bubble that fades in/out between t0 and t0 + dur
 function say(text, x, y, t, t0, dur = 1.6, color = '255,255,255') {
   if (t < t0 || t > t0 + dur) return;
@@ -2410,8 +2434,8 @@ function sceneAfterCall(t, now) {
   else if (t < 6.0) screenPanel(DT, ['Meeting ended · 11:00', 'Duration 30 min']);
   else if (!locked) screenPanel(DT, typedLines(WORK_LINES, Math.floor((t - 6) * 9)));
   else screenPanel(DT, ['🔒 Locked', '11:30 · coffee break'], 0.8);
-  say('Thanks all, bye!', f.head[0], f.head[1] - 0.35 * U, t, 3.0, 1.4);
-  say('Coffee break ☕', f.head[0], f.head[1] - 0.35 * U, t, 14.6, 1.6);
+  speak(f, 'Thanks all, bye!', t, 3.0, 1.4, '255,255,255', 0.35);
+  speak(f, 'Coffee break ☕', t, 14.6, 1.6, '255,255,255', 0.35);
 }
 
 /* ---- 11:30 pantry: coffee with two friends, back at 11:45 ---- */
@@ -2479,15 +2503,15 @@ function scenePantry(t, now) {
   if (t > 6.8 && t < 18) steam(f.hand1[0] + (p.f < 0 ? -1 : 1) * 0.06 * U, f.hand1[1] - 0.08 * U, now, 0.25);
   // conversation
   const bh = boy.head, gh = girl.head, mh = f.head;
-  say('Hey! Coffee?', bh[0], bh[1] - 0.35 * U, t, 1.0, 1.4, '170,230,190');
-  say('Haan, 2 min!', mh[0], mh[1] - 0.35 * U, t, 1.6, 1.3);
-  say('Aur, meeting kaisi rahi?', gh[0], gh[1] - 0.35 * U, t, 8.6, 1.8, '240,190,215');
-  say('Lambi thi yaar, 11 baje tak', mh[0], mh[1] - 0.55 * U, t, 10.6, 1.8);
-  say('Haha, classic Monday', bh[0], bh[1] - 0.35 * U, t, 12.0, 1.6, '170,230,190');
-  say('Weekend pe trek chalein?', gh[0], gh[1] - 0.35 * U, t, 13.8, 1.8, '240,190,215');
-  say('Pakka! Plan banate hai', mh[0], mh[1] - 0.55 * U, t, 16.8, 1.6);
-  say('haha', bh[0], bh[1] - 0.35 * U, t, 17.6, 1.0, '170,230,190');
-  say('Chalo, wapas kaam pe', mh[0], mh[1] - 0.55 * U, t, 18.6, 1.6);
+  speak(boy, 'Hey! Coffee?', t, 1.0, 1.4, '170,230,190', 0.35);
+  speak(f, 'Haan, 2 min!', t, 1.6, 1.3, '255,255,255', 0.35);
+  speak(girl, 'Aur, meeting kaisi rahi?', t, 8.6, 1.8, '240,190,215', 0.35);
+  speak(f, 'Lambi thi yaar, 11 baje tak', t, 10.6, 1.8, '255,255,255', 0.55);
+  speak(boy, 'Haha, classic Monday', t, 12.0, 1.6, '170,230,190', 0.35);
+  speak(girl, 'Weekend pe trek chalein?', t, 13.8, 1.8, '240,190,215', 0.35);
+  speak(f, 'Pakka! Plan banate hai', t, 16.8, 1.6, '255,255,255', 0.55);
+  speak(boy, 'haha', t, 17.6, 1.0, '170,230,190', 0.35);
+  speak(f, 'Chalo, wapas kaam pe', t, 18.6, 1.6, '255,255,255', 0.55);
 }
 
 /* ---- 11:45 back at the desk, works, 1:00 PM calls his friend for lunch ---- */
@@ -2511,9 +2535,9 @@ function sceneBackToWork(t, now) {
   if (t > 14.75 && t < 20.1) phoneInHand(f.hand1, f.la1, f.f);
   if (locked) screenPanel(DT, ['🔒 Locked', t < 4.4 ? '11:45 · welcome back' : '13:01 · lunch'], 0.8);
   else screenPanel(DT, typedLines(['Sprint · Today', '✔ Fix login bug', '✔ Review PR #318', '▸ Write tests', '  auth.test.js', '▸ Deploy to staging'], Math.floor((t - 4.6) * 9)));
-  say('Hello! Lunch chalein?', f.head[0] + 0.2 * U, f.head[1] - 0.4 * U, t, 15.4, 1.6);
+  speak(f, 'Hello! Lunch chalein?', t, 15.4, 1.6, '255,255,255', 0.4, 0.2);
   say('📱 Haan! 5 min mein neeche', f.head[0] + 0.5 * U, f.head[1] - 0.75 * U, t, 17.0, 1.6, '240,210,150');
-  say('Ok, ground floor pe milte hai', f.head[0] + 0.2 * U, f.head[1] - 0.4 * U, t, 18.4, 1.4);
+  speak(f, 'Ok, ground floor pe milte hai', t, 18.4, 1.4, '255,255,255', 0.4, 0.2);
 }
 
 /* ---- 1:02 PM lift down to the ground floor ---- */
@@ -2606,9 +2630,9 @@ function sceneMeetFriend(t, now) {
   ], t);
   const g = friend(q, now, LUNCH_FRIEND);
   const f = figure(p, now);
-  say('Hi! 👋', g.head[0], g.head[1] - 0.35 * U, t, 4.8, 1.3, '245,220,160');
-  say('Hi! Chalo, canteen?', f.head[0], f.head[1] - 0.35 * U, t, 6.0, 1.5);
-  say('Haan, bahut bhook lagi hai!', g.head[0], g.head[1] - 0.6 * U, t, 7.2, 1.6, '245,220,160');
+  speak(g, 'Hi! 👋', t, 4.8, 1.3, '245,220,160', 0.35);
+  speak(f, 'Hi! Chalo, canteen?', t, 6.0, 1.5, '255,255,255', 0.35);
+  speak(g, 'Haan, bahut bhook lagi hai!', t, 7.2, 1.6, '245,220,160', 0.6);
 }
 
 /* ---- 1:08 PM canteen: queue, order, UPI payment, bill ---- */
@@ -2666,11 +2690,11 @@ function sceneCanteenBill(t, now) {
   if (t > 12.1 && t < 13.5) phoneInHand(f.hand1, f.la1, f.f);
   if (t > 13.6 && t < 14.4) billSlip(cashier.hand1[0], cashier.hand1[1]);
   if (t >= 14.4) billSlip(f.hand1[0], f.hand1[1] + 0.1 * U);
-  say('2 chicken thali, please', f.head[0], f.head[1] - 0.35 * U, t, 10.2, 1.5);
-  say('₹240', cashier.head[0], cashier.head[1] - 0.35 * U, t, 11.3, 1.2, '220,220,220');
+  speak(f, '2 chicken thali, please', t, 10.2, 1.5, '255,255,255', 0.35);
+  speak(cashier, '₹240', t, 11.3, 1.2, '220,220,220', 0.35);
   say('✓ Paid ₹240', f.hand1[0], f.hand1[1] - 0.3 * U, t, 12.8, 1.2, '120,240,150');
   if (t > 12.7 && t < 13.2) txt('beep', cx + 1.62 * U, top - 0.45 * U, TU * 0.1, 0.9, 'center', '120,240,150');
-  say('Main de deti hoon next time!', g.head[0], g.head[1] - 0.35 * U, t, 13.6, 1.6, '245,220,160');
+  speak(g, 'Main de deti hoon next time!', t, 13.6, 1.6, '245,220,160', 0.35);
 }
 
 /* ---- 1:12 PM food counter: plates, bill to the server, rice + roti + chicken gravy ---- */
@@ -2741,9 +2765,9 @@ function sceneFoodCounter(t, now) {
   if (t >= 4.0) foodPlate(hp[0], hp[1], food([8.6, 9.4, 10.3]));
   if (t < 2.6) billSlip(f.hand1[0], f.hand1[1] + 0.1 * U); // bill from the cash counter, moved to the other hand to take a plate
   else if (t < 4.6) billSlip(f.hand2[0], f.hand2[1] + 0.1 * U); else if (t < 5.0) billSlip(srv.hand1[0], srv.hand1[1]);
-  say('Bhaiya, 2 chicken thali', f.head[0], f.head[1] - 0.35 * U, t, 4.4, 1.5);
-  say('Thank you!', f.head[0], f.head[1] - 0.35 * U, t, 10.6, 1.2);
-  say('Thanks bhaiya', g.head[0], g.head[1] - 0.35 * U, t, 10.9, 1.2, '245,220,160');
+  speak(f, 'Bhaiya, 2 chicken thali', t, 4.4, 1.5, '255,255,255', 0.35);
+  speak(f, 'Thank you!', t, 10.6, 1.2, '255,255,255', 0.35);
+  speak(g, 'Thanks bhaiya', t, 10.9, 1.2, '245,220,160', 0.35);
 }
 
 /* ---- 1:16 PM lunch at a table, talking while eating ---- */
@@ -2789,7 +2813,7 @@ function sceneLunch(t, now) {
     [12.2, 'her', 'Haan, gravy best hai'], [14.2, 'me', 'Weekend pe kya plan?'], [16.6, 'her', 'Movie chalein?'],
     [18.6, 'me', 'Pakka! Saturday?'], [21.2, 'her', 'Done 😄'], [23.0, 'me', 'haha'],
   ];
-  lines.forEach(([t0, who, s]) => (who === 'me' ? say(s, f.head[0], f.head[1] - 0.35 * U, t, t0, 1.7) : say(s, g.head[0], g.head[1] - 0.35 * U, t, t0, 1.7, '245,220,160')));
+  lines.forEach(([t0, who, s]) => (who === 'me' ? speak(f, s, t, t0, 1.7) : speak(g, s, t, t0, 1.7, '245,220,160')));
 }
 
 /* ---------- scroll + loop ---------- */
